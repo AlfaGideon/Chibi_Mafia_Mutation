@@ -118,7 +118,7 @@ def main() -> None:
                 7.5, 12,                        # ss guidance / steps
                 3.0, 12,                        # slat guidance / steps
                 "stochastic",                   # multiimage_algo
-                0.95,                           # mesh_simplify (keep ~95% of faces)
+                0.0,                            # mesh_simplify: ratio of faces to REMOVE (0 = keep full-res mesh, >100k tris)
                 int(args.texture_size),         # texture_size (UI sends int)
                 api_name="/generate_and_extract_glb",
             )
