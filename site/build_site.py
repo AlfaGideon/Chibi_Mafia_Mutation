@@ -8,6 +8,7 @@
 - scans PNG references and writes _site/data.json for the gallery
 Run: python3 site/build_site.py
 """
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -20,6 +21,13 @@ MODELS3D_SRC = ROOT / "mafia-mutations-project" / "assets" / "models3d" / "raw"
 DOCS_SRC = ROOT / "mafia-mutations-project" / "docs"
 
 VIEW_ORDER = ["front", "back", "left", "right"]
+
+
+def vurl(rel: str, path: Path) -> str:
+    """URL with a content-hash query: changed files get a new URL, so phone
+    browsers can never serve a stale cached GLB/PNG after a redeploy."""
+    digest = hashlib.md5(path.read_bytes()).hexdigest()[:10]
+    return f"{rel}?v={digest}"
 
 
 def copy_tree(src: Path, dst: Path):
@@ -44,7 +52,7 @@ def main():
     if MODELS3D_SRC.exists():
         for f in sorted(MODELS3D_SRC.glob("*.glb")):
             shutil.copy2(f, models3d_out / f.name)
-            glb_by_name[f.stem] = f"models3d/{f.name}"
+            glb_by_name[f.stem] = vurl(f"models3d/{f.name}", f)
 
     docs_out = OUT / "docs"
     docs_out.mkdir(exist_ok=True)
@@ -62,7 +70,7 @@ def main():
             for view in VIEW_ORDER:
                 f = slug_dir / f"{view}.png"
                 if f.exists():
-                    views[view] = f"models/characters/{slug_dir.name}/{view}.png"
+                    views[view] = vurl(f"models/characters/{slug_dir.name}/{view}.png", f)
                     char_png_total += 1
             if views:
                 entry = {"slug": slug_dir.name, "views": views}
@@ -74,7 +82,7 @@ def main():
     items_dir = OUT / "models" / "items"
     if items_dir.exists():
         for f in sorted(items_dir.glob("*.png")):
-            entry = {"name": f.stem, "file": f"models/items/{f.name}"}
+            entry = {"name": f.stem, "file": vurl(f"models/items/{f.name}", f)}
             if f.stem in glb_by_name:
                 entry["model"] = glb_by_name[f.stem]
             items.append(entry)
