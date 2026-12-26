@@ -62,7 +62,12 @@ def main() -> None:
         fail("gradio_client is not installed (pip install gradio_client)")
 
     print(f"Connecting to Space: {args.space}")
-    client = Client(args.space, hf_token=token, verbose=False)
+    try:
+        client = Client(args.space, hf_token=token, verbose=False)
+    except Exception as e:  # noqa: BLE001
+        import traceback
+        fail(f"connect failed: {type(e).__name__}: {e} | {traceback.format_exc()[-600:]}")
+    print("Connected to Space, endpoints:", getattr(client, "endpoints", "n/a"))
 
     print(f"Generating GLB from {image} (resolution={args.resolution}, "
           f"decimation_target={args.decimation_target}) ...")
