@@ -1,0 +1,84 @@
+name: Generate pilot GLB (TRELLIS.2 via HF)
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_path:
+        description: "Reference image in repo"
+        type: string
+        default: "mafia-mutations-project/assets/models/items/revolver.png"
+        required: true
+      output_name:
+        description: "Base name for the generated model"
+        type: string
+        default: "revolver"
+        required: true
+      resolution:
+        description: "TRELLIS.2 generation resolution"
+        type: choice
+        options: ["512", "1024", "1536"]
+        default: "1024"
+        required: true
+      decimation_target:
+        description: "Target triangles for the raw master model (100000-500000)"
+        type: string
+        default: "300000"
+        required: true
+  # One-time pilot run from the dev branch (dispatch is main-branch only):
+  push:
+    branches: [arena/a3c0ab98-chibi-mafia-mutation]
+    paths:
+      - ".github/workflows/generate-pilot.yml"
+      - "mafia-mutations-project/tools/hf_generate_trellis2.py"
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install gradio_client
+        run: pip install -q -U gradio_client
+      - name: Generate GLB via HF Space (TRELLIS.2)
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          IMAGE_PATH: ${{ inputs.image_path || 'mafia-mutations-project/assets/models/items/revolver.png' }}
+          OUTPUT_NAME: ${{ inputs.output_name || 'revolver' }}
+          RESOLUTION: ${{ inputs.resolution || '1024' }}
+          DECIMATION: ${{ inputs.decimation_target || '300000' }}
+        run: |
+          python3 mafia-mutations-project/tools/hf_generate_trellis2.py \
+            --image "$IMAGE_PATH" \
+            --output "generated/${OUTPUT_NAME}.glb" \
+            --resolution "$RESOLUTION" \
+            --decimation-target "$DECIMATION"
+      - name: Report raw triangles
+        run: |
+          python3 mafia-mutations-project/tools/check_glb.py generated 2>&1 | tee /tmp/raw-check.txt
+          { echo '```'; cat /tmp/raw-check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Optimize copy with glTF-Transform (meshopt)
+        run: |
+          mkdir -p optimized
+          for f in generated/*.glb; do
+            npx -y @gltf-transform/cli optimize "$f" "optimized/$(basename "$f")" --compress meshopt
+          done
+      - name: Report optimized triangles
+        run: |
+          python3 mafia-mutations-project/tools/check_glb.py optimized 2>&1 | tee /tmp/opt-check.txt
+          { echo '```'; cat /tmp/opt-check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-glb
+          path: |
+            generated/
+            optimized/
+          if-no-files-found: error

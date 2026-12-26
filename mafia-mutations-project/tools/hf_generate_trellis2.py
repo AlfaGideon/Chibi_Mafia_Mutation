@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Generate a GLB from one reference image via the microsoft/TRELLIS.2 Space.
+
+Uses HF_TOKEN from the environment (GitHub Actions secret). The token is
+passed to gradio_client only and is never printed.
+
+Usage:
+  HF_TOKEN=... python3 hf_generate_trellis2.py \
+      --image assets/models/items/revolver.png \
+      --output generated/revolver.glb \
+      --resolution 1024 --decimation-target 300000
+"""
+import argparse
+import os
+import shutil
+import sys
+from pathlib import Path
+
+
+def fail(msg: str) -> None:
+    flat = " ".join(str(msg).split())
+    print(f"::error title=TRELLIS.2 generation failed::{flat[:500]}")
+    print(f"ERROR: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def extract_file(result) -> str:
+    """gradio_client returns a local path for file outputs; be liberal anyway."""
+    if isinstance(result, (list, tuple)):
+        if not result:
+            fail("empty result from Space")
+        return extract_file(result[-1])
+    if isinstance(result, dict):
+        for key in ("path", "url"):
+            if result.get(key):
+                return str(result[key])
+        fail(f"cannot find file in result dict keys={list(result.keys())}")
+    return str(result)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--image", required=True, help="input PNG/JPG reference")
+    ap.add_argument("--output", required=True, help="output .glb path")
+    ap.add_argument("--space", default="microsoft/TRELLIS.2")
+    ap.add_argument("--resolution", default="1024", choices=["512", "1024", "1536"])
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--decimation-target", type=int, default=300000)
+    ap.add_argument("--texture-size", type=int, default=2048)
+    args = ap.parse_args()
+
+    token = os.environ.get("HF_TOKEN", "")
+    if not token:
+        fail("HF_TOKEN env var is empty")
+    image = Path(args.image)
+    if not image.is_file():
+        fail(f"input image not found: {image}")
+
+    try:
+        from gradio_client import Client, handle_file
+    except ImportError:
+        fail("gradio_client is not installed (pip install gradio_client)")
+
+    print(f"Connecting to Space: {args.space}")
+    client = Client(args.space, hf_token=token, verbose=False)
+
+    print(f"Generating GLB from {image} (resolution={args.resolution}, "
+          f"decimation_target={args.decimation_target}) ...")
+    try:
+        result = client.predict(
+            handle_file(str(image)),          # image
+            float(args.seed),                 # seed
+            args.resolution,                  # resolution
+            7.5, 0.7, 12, 5.0,                # ss guidance/rescale/steps/t
+            7.5, 0.5, 12, 3.0,                # shape slat guidance/rescale/steps/t
+            1.0, 0.0, 12, 3.0,                # tex slat guidance/rescale/steps/t
+            float(args.decimation_target),    # decimation_target
+            float(args.texture_size),         # texture_size
+            api_name="/generate_glb",
+        )
+    except Exception as e:  # noqa: BLE001
+        fail(f"{type(e).__name__}: {e}")
+
+    src = extract_file(result)
+    out = Path(args.output)
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    if src.startswith("http://") or src.startswith("https://"):
+        import urllib.request
+        print(f"Downloading generated GLB from returned URL: {src[:120]}...")
+        urllib.request.urlretrieve(src, out)  # noqa: S310 - fixed Space URL
+    else:
+        if not Path(src).is_file():
+            fail(f"returned file path does not exist locally: {src}")
+        shutil.copy2(src, out)
+
+    size_kb = out.stat().st_size // 1024
+    print(f"DONE: {out} ({size_kb} KiB)")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as fh:
+            fh.write(f"\nGenerated: `{out}` ({size_kb} KiB) from `{image}` via {args.space}\n")
+
+
+if __name__ == "__main__":
+    main()
