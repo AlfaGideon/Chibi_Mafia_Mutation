@@ -133,17 +133,44 @@ def hunyuan_raw_glb(args, token: str) -> str:
         5, 5.0, int(args.seed), int(args.octree), True, 8000, False,
     ]
     session = secrets.token_hex(16)
-    stage("queue/join generation_all")
-    req = urllib.request.Request(
-        api + "/queue/join",
-        data=json.dumps({"data": data, "fn_index": fn_index, "session_hash": session}).encode(),
-        headers={**headers, "Content-Type": "application/json"}, method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=180) as r:
-        event_id = json.loads(r.read().decode())["event_id"]
-    print(f"Hunyuan raw: event_id={event_id}; streaming queue/data...")
-    stage(f"queued event {event_id}; waiting for generation (60s GPU)")
-    req = urllib.request.Request(f"{api}/queue/data?session_hash={session}", headers=headers)
+    event_id, stream_url = None, None
+    # Preferred: /call/ protocol (works even when the app's queue is disabled).
+    stage("call generation_all")
+    for url in (api + "/call/generation_all", base + "/call/generation_all"):
+        try:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps({"data": data, "session_hash": session}).encode(),
+                headers={**headers, "Content-Type": "application/json"}, method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=180) as r:
+                event_id = json.loads(r.read().decode())["event_id"]
+            stream_url = url + "/" + event_id
+            stage(f"call accepted event={event_id}")
+            break
+        except Exception as e:  # noqa: BLE001
+            print(f"call via {url} failed: {type(e).__name__}: {e}")
+    if event_id is None:
+        stage("queue/join generation_all")
+        for url in (api + "/queue/join", base + "/queue/join"):
+            try:
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps({"data": data, "fn_index": fn_index, "session_hash": session}).encode(),
+                    headers={**headers, "Content-Type": "application/json"}, method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=180) as r:
+                    event_id = json.loads(r.read().decode())["event_id"]
+                stream_url = f"{url[:-len('/queue/join')]}/queue/data?session_hash={session}"
+                stage(f"queue accepted event={event_id}")
+                break
+            except Exception as e:  # noqa: BLE001
+                print(f"queue/join via {url} failed: {type(e).__name__}: {e}")
+    if event_id is None:
+        fail("both /call/ and /queue/join rejected the request (see stage notices)")
+    print(f"Hunyuan raw: event_id={event_id}; streaming results...")
+    stage(f"waiting for generation (60s GPU), event={event_id}")
+    req = urllib.request.Request(stream_url, headers=headers)
     textured, msgs = None, []
     with urllib.request.urlopen(req, timeout=1800) as r:
         for raw_line in r:
