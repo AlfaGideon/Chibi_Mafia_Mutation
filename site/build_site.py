@@ -60,7 +60,7 @@ def main():
 
     docs_out = OUT / "docs"
     docs_out.mkdir(exist_ok=True)
-    for name in ("MODELS_GODOT_RUST.md", "ROLES_EXPANSION.md", "ANTIGRAVITY_LACHUGA_RU.md"):
+    for name in ("MODELS_GODOT_RUST.md", "ROLES_EXPANSION.md", "ANTIGRAVITY_LACHUGA_RU.md", "MOBILE_AGENT_RU.md"):
         src = DOCS_SRC / name
         if src.exists():
             shutil.copy2(src, docs_out / name)
