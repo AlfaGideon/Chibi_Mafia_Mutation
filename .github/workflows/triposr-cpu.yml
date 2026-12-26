@@ -44,8 +44,9 @@ jobs:
           pip install -q "numpy==1.26.4" "Pillow==10.1.0" "einops==0.7.0" "omegaconf==2.3.0" \
             "transformers==4.35.0" "trimesh==4.0.5" "xatlas==0.0.9" "moderngl==5.10.0" \
             rembg huggingface-hub imageio ninja safetensors
-          pip install -q "git+https://github.com/tatsy/torchmcubes.git"
-          python3 -c "import torch, torchmcubes; print('torch', torch.__version__, 'cuda:', torch.cuda.is_available())"
+          echo "::notice title=Install::building torchmcubes CPU extension"
+          pip install -q --no-build-isolation "git+https://github.com/tatsy/torchmcubes.git"
+          python3 -c "import torch, torchmcubes, xatlas, rembg, transformers; print('torch', torch.__version__, 'cuda:', torch.cuda.is_available())"
       - name: Clone TripoSR
         run: |
           git clone --depth 1 https://github.com/VAST-AI-Research/TripoSR "$RUNNER_TEMP/TripoSR"
