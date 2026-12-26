@@ -5,6 +5,10 @@ name: HF token check
 
 on:
   workflow_dispatch:
+  # Временный запуск для проверки с ветки разработки (dispatch доступен только с main):
+  push:
+    branches: [arena/a3c0ab98-chibi-mafia-mutation]
+    paths: [".github/workflows/hf-check.yml"]
 
 permissions:
   contents: read
