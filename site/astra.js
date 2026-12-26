@@ -203,7 +203,7 @@
         throw new Error(`HTTP ${resp.status} ${msg}`.trim());
       }
     } catch (e) {
-      setStatus(`Не получилось запустить напрямую (${e.message}). Частая причина — токен без права Actions: не хватает. Откройте <a href="${RUN_PAGE}" target="_blank" rel="noopener">страницу запуска на GitHub</a> и нажмите Run workflow там — параметры подставлены не будут, но поля можно заполнить по кнопке «Скопировать параметры».`, "err");
+      setStatus(`Не получилось запустить напрямую (${e.message}). Для запуска нужно право <strong>Actions: Read and write</strong> И доступ токена именно к этому репозиторию («Only select repositories» с этим репозиторием отмечен). Токен только с «Read-only» не чинится — создайте новый по ссылке в блоке токена ниже. Откройте <a href="${RUN_PAGE}" target="_blank" rel="noopener">страницу запуска на GitHub</a> и нажмите Run workflow там — параметры подставлены не будут, но поля можно заполнить по кнопке «Скопировать параметры».`, "err");
     } finally {
       btn.disabled = false;
     }
