@@ -48,26 +48,20 @@ jobs:
           node-version: "20"
       - name: Install gradio_client
         run: pip install -q -U gradio_client
-      - name: Generate test batch via Hunyuan3D-2mini-Turbo (60s each)
+      - name: Generate test batch via TRELLIS community (120s each)
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           mkdir -p generated
           P="mafia-mutations-project/assets/models"
-          S="tencent/Hunyuan3D-2mini-Turbo"
           python3 mafia-mutations-project/tools/hf_generate_trellis2.py \
-            --space "$S" --image "$P/items/revolver_34.png" \
-            --front "$P/items/revolver_34.png" \
-            --output "generated/revolver_hunyuan.glb" --seed 42 \
-            || echo "::warning title=Hunyuan failed::revolver_hunyuan"
+            --image "$P/items/revolver_34.png" \
+            --output "generated/revolver_trellis_s42.glb" --seed 42 \
+            || echo "::warning title=TRELLIS failed::revolver_trellis_s42"
           python3 mafia-mutations-project/tools/hf_generate_trellis2.py \
-            --space "$S" --image "$P/characters/civilian/front.png" \
-            --front "$P/characters/civilian/front.png" \
-            --back "$P/characters/civilian/back.png" \
-            --left "$P/characters/civilian/left.png" \
-            --right "$P/characters/civilian/right.png" \
-            --output "generated/civilian_hunyuan.glb" --seed 42 \
-            || echo "::warning title=Hunyuan failed::civilian_hunyuan"
+            --image "$P/characters/civilian/front.png" \
+            --output "generated/civilian_trellis_front.glb" --seed 42 \
+            || echo "::warning title=TRELLIS failed::civilian_trellis_front"
       - name: Report raw triangles
         run: |
           ls -la generated/ || true
