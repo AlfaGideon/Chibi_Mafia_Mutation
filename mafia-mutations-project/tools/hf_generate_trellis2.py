@@ -87,7 +87,27 @@ def main() -> None:
 
     print(f"Generating GLB from {image} via {args.space} ...")
     try:
-        if args.space.endswith("TRELLIS.2"):
+        if "stable-fast-3d" in args.space:
+            # SF3D flow: /run_button with "Remove Background" first (opaque input),
+            # then /run_button with "Run" using the processed state.
+            try:
+                api = client.view_api(return_format="dict")
+                print("Endpoints:", sorted(api.get("named_endpoints", {}).keys()))
+            except Exception as e:  # noqa: BLE001
+                print(f"view_api failed (continuing): {type(e).__name__}: {e}")
+            img = handle_file(str(image))
+            print("SF3D: removing background...")
+            res = client.predict(
+                "Remove Background", img, None, 0.85, "None", -1, 1024,
+                api_name="/run_button",
+            )
+            state = extract_file(res[2])
+            print("SF3D: generating mesh...")
+            result = client.predict(
+                "Run", img, handle_file(state), 0.85, "None", -1, 1024,
+                api_name="/run_button",
+            )
+        elif args.space.endswith("TRELLIS.2"):
             result = client.predict(
                 handle_file(str(image)),          # image
                 float(args.seed),                 # seed

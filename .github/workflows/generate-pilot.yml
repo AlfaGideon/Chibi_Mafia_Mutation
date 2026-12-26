@@ -48,19 +48,17 @@ jobs:
           node-version: "20"
       - name: Install gradio_client
         run: pip install -q -U gradio_client
-      - name: Generate GLB candidates (3 attempts)
+      - name: Generate draft GLB via SF3D (shape check)
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           set -e
           mkdir -p generated
-          gen() {
-            python3 mafia-mutations-project/tools/hf_generate_trellis2.py \
-              --image "$1" --output "generated/$2" --seed "$3"
-          }
-          gen "mafia-mutations-project/assets/models/items/revolver.png" "revolver_side_s42.glb" 42
-          gen "mafia-mutations-project/assets/models/items/revolver_34.png" "revolver_34_s42.glb" 42
-          gen "mafia-mutations-project/assets/models/items/revolver_34.png" "revolver_34_s7.glb" 7
+          python3 mafia-mutations-project/tools/hf_generate_trellis2.py \
+            --space "stabilityai/stable-fast-3d" \
+            --image "mafia-mutations-project/assets/models/items/revolver_34.png" \
+            --output "generated/sf3d_revolver_34.glb" \
+            --seed 42
       - name: Report raw triangles
         run: |
           python3 mafia-mutations-project/tools/check_glb.py generated 2>&1 | tee /tmp/raw-check.txt
