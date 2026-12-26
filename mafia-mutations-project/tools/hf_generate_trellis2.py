@@ -63,7 +63,23 @@ def main() -> None:
 
     print(f"Connecting to Space: {args.space}")
     try:
-        client = Client(args.space, hf_token=token, verbose=False)
+        import inspect
+        params = inspect.signature(Client.__init__).parameters
+        kwargs = {}
+        auth_mode = "env-HF_TOKEN"
+        if "hf_token" in params:
+            kwargs["hf_token"] = token
+            auth_mode = "hf_token kwarg"
+        elif "token" in params:
+            kwargs["token"] = token
+            auth_mode = "token kwarg"
+        elif "headers" in params:
+            kwargs["headers"] = {"Authorization": f"Bearer {token}"}
+            auth_mode = "Authorization header"
+        if "verbose" in params:
+            kwargs["verbose"] = False
+        print(f"gradio_client auth mode: {auth_mode}; Client params: {sorted(params)[:12]}")
+        client = Client(args.space, **kwargs)
     except Exception as e:  # noqa: BLE001
         import traceback
         fail(f"connect failed: {type(e).__name__}: {e} | {traceback.format_exc()[-600:]}")
