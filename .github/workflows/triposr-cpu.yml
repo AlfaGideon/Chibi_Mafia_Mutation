@@ -76,7 +76,7 @@ jobs:
       - name: Generate meshes on CPU (TripoSR)
         env:
           HUGGING_FACE_HUB_TOKEN: ${{ secrets.HF_TOKEN }}
-          BATCH: ${{ inputs.batch || 'single' }}
+          BATCH: ${{ inputs.batch || 'all' }}
           IMAGE_PATH: ${{ inputs.image_path || 'mafia-mutations-project/assets/models/characters/civilian/front.png' }}
           OUTPUT_NAME: ${{ inputs.output_name || 'civilian_bake' }}
           MC_RES: ${{ inputs.mc_resolution || '256' }}
