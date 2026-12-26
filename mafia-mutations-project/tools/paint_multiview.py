@@ -20,6 +20,7 @@ Needs numpy + Pillow. Usage:
 """
 import argparse
 import io
+import json
 import sys
 from pathlib import Path
 
@@ -174,7 +175,35 @@ def mesh_band_halfwidths(pos, bands=256):
     return smooth1d(half_x, 5), smooth1d(half_z, 5), (mn, mx), (cx, cz)
 
 
-def paint(doc, bin_data, refs_dir: Path):
+def load_corrections(path):
+    """Load AI-review corrections: {slug: {view: {dx_frac, dy_frac, scale_x, scale_y}}}.
+
+    dx/dy are fractions of the reference bbox; applied to the sampling
+    coordinates (positive dx samples further right -> painted features move
+    left on the mesh, fixing a rightward displacement in the render).
+    """
+    if not path:
+        return {}
+    data = json.loads(Path(path).read_text())
+    out = {}
+    for slug, views in (data or {}).items():
+        clean = {}
+        for view, c in (views or {}).items():
+            try:
+                clean[view] = {
+                    "dx_frac": min(max(float(c.get("dx_frac", 0.0)), -0.25), 0.25),
+                    "dy_frac": min(max(float(c.get("dy_frac", 0.0)), -0.25), 0.25),
+                    "scale_x": min(max(float(c.get("scale_x", 1.0)), 0.8), 1.25),
+                    "scale_y": min(max(float(c.get("scale_y", 1.0)), 0.8), 1.25),
+                }
+            except (TypeError, ValueError, AttributeError):
+                continue
+        if clean:
+            out[slug] = clean
+    return out
+
+
+def paint(doc, bin_data, refs_dir: Path, corrections=None):
     prim = doc["meshes"][0]["primitives"][0]
     attrs = prim["attributes"]
     pos = read_accessor(doc, bin_data, attrs["POSITION"])
@@ -235,6 +264,11 @@ def paint(doc, bin_data, refs_dir: Path):
         xl_rows, xr_rows = row_spans(mask)
         rows_i = np.clip(np.rint(sy).astype(int), 0, mask.shape[0] - 1)
         sx = xl_rows[rows_i] + np.clip(t_h, 0.0, 1.0) * (xr_rows[rows_i] - xl_rows[rows_i])
+        corr = (corrections or {}).get(view)
+        if corr:
+            ccx, ccy = (bx0 + bx1) / 2.0, (by0 + by1) / 2.0
+            sx = ccx + (sx - ccx) * corr["scale_x"] + corr["dx_frac"] * (bx1 - bx0)
+            sy = ccy + (sy - ccy) * corr["scale_y"] + corr["dy_frac"] * (by1 - by0)
         rgb = bilinear(ref, sx, sy)
         m = bilinear(mask.astype(np.float32), sx, sy)
         ndv = np.clip(Nc @ np.array(vdir), 0.0, 1.0)
@@ -256,12 +290,12 @@ def paint(doc, bin_data, refs_dir: Path):
     return buf.getvalue(), doc["images"][img_idx]["bufferView"]
 
 
-def paint_file(path: Path, refs_dir: Path, out_path: Path):
+def paint_file(path: Path, refs_dir: Path, out_path: Path, corrections=None):
     doc, bin_data = load_glb(path)
     if doc.get("skins"):
         print(f"- {path.name}: SKIP (skinned - paint the raw master, then re-rig)")
         return False
-    png_bytes, bv_idx = paint(doc, bin_data, refs_dir)
+    png_bytes, bv_idx = paint(doc, bin_data, refs_dir, corrections)
     new_bin = repack_bin(doc, bin_data, {bv_idx: png_bytes})
     out_path.parent.mkdir(parents=True, exist_ok=True)
     write_glb(out_path, doc, new_bin)
@@ -274,6 +308,9 @@ def main() -> int:
     ap.add_argument("paths", nargs="+", help="GLB files (slug must match a characters/<slug> refs dir)")
     ap.add_argument("--refs-root", default=str(PROJECT / "assets" / "models" / "characters"))
     ap.add_argument("--out-dir", default=None, help="default: overwrite in place")
+    ap.add_argument("--corrections", default=None,
+                    help="AI-review JSON {slug:{view:{dx_frac,dy_frac,scale_x,scale_y}}} "
+                         "(see astra_review.py)")
     args = ap.parse_args()
 
     files = []
@@ -287,6 +324,9 @@ def main() -> int:
         print("No .glb files found.")
         return 2
     ok = True
+    all_corr = load_corrections(args.corrections)
+    if all_corr:
+        print(f"  corrections loaded for: {', '.join(sorted(all_corr))}")
     for f in files:
         refs = Path(args.refs_root) / f.stem
         if not refs.is_dir():
@@ -294,7 +334,7 @@ def main() -> int:
             continue
         out = Path(args.out_dir) / f.name if args.out_dir else f
         try:
-            ok = paint_file(f, refs, out) and ok
+            ok = paint_file(f, refs, out, all_corr.get(f.stem)) and ok
         except Exception as e:  # noqa: BLE001
             import traceback; traceback.print_exc()
             print(f"- {f.name}: ERROR {e}")

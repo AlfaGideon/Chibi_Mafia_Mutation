@@ -1,0 +1,118 @@
+name: Astra texture review (AI vision check of the repaint)
+
+# Manual-only workflow: renders each model from the 4 reference viewpoints,
+# sends reference|render contact sheets to a vision model (default
+# gpt-6.3-astra via the OpenAI Responses API), and stores numeric sampling
+# corrections (dx/dy/scale per view) that paint_multiview.py can apply.
+# The API key lives ONLY in the repo secret OPENAI_API_KEY - never in code.
+
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: "Comma/space separated character slugs (e.g. civilian, sheriff) or 'all'"
+        type: string
+        default: "civilian"
+        required: true
+      apply_corrections:
+        description: "Repaint + re-rig with the corrections and commit the result"
+        type: boolean
+        default: false
+        required: false
+      model:
+        description: "Vision model id"
+        type: string
+        default: "gpt-6.3-astra"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install numpy + Pillow
+        run: pip install "numpy==1.26.4" "Pillow==10.1.0"
+      - name: Check API key is configured
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::OPENAI_API_KEY secret is not set. Add it under Settings -> Secrets and variables -> Actions (never paste it into code or chat)."
+            exit 1
+          fi
+          echo "API key present."
+      - name: Build model list
+        id: models
+        run: |
+          RAW=mafia-mutations-project/assets/models3d/raw
+          INPUT="${{ inputs.slugs }}"
+          if [ "$INPUT" = "all" ]; then
+            FILES=$(for f in "$RAW"/*.glb; do echo "$f"; done | tr '\n' ' ')
+          else
+            FILES=""
+            for slug in $(echo "$INPUT" | tr ',' ' '); do
+              [ -z "$slug" ] && continue
+              if [ ! -f "$RAW/$slug.glb" ]; then
+                echo "::error::no raw model $RAW/$slug.glb"
+                exit 1
+              fi
+              FILES="$FILES $RAW/$slug.glb"
+            done
+          fi
+          echo "files=$FILES" >> "$GITHUB_OUTPUT"
+          echo "Models: $FILES"
+      - name: Astra review (render sheets + vision API)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ASTRA_MODEL: ${{ inputs.model }}
+        run: |
+          python3 mafia-mutations-project/tools/astra_review.py ${{ steps.models.outputs.files }} \
+            --out-json mafia-mutations-project/astra_corrections.json \
+            --report-json astra_report.json \
+            --sheet-dir astra_sheets \
+            --model "${{ inputs.model }}" 2>&1 | tee /tmp/astra.txt
+          { echo '## Astra review'; echo '```'; cat /tmp/astra.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ -f astra_report.json ]; then
+            { echo '## Report'; echo '```json'; cat astra_report.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload sheets + corrections
+        uses: actions/upload-artifact@v4
+        with:
+          name: astra-review-${{ github.run_id }}
+          path: |
+            astra_sheets/
+            astra_report.json
+            mafia-mutations-project/astra_corrections.json
+          if-no-files-found: warn
+      - name: Apply corrections (repaint + re-rig)
+        if: ${{ inputs.apply_corrections }}
+        run: |
+          python3 mafia-mutations-project/tools/paint_multiview.py ${{ steps.models.outputs.files }} \
+            --corrections mafia-mutations-project/astra_corrections.json
+          python3 mafia-mutations-project/tools/auto_rig.py ${{ steps.models.outputs.files }}
+      - name: Validate
+        if: ${{ inputs.apply_corrections }}
+        run: |
+          python3 mafia-mutations-project/tools/validate_models.py --require-texture mafia-mutations-project/assets/models3d/raw
+          python3 mafia-mutations-project/tools/validate_models.py --require-skin --require-texture mafia-mutations-project/assets/models3d/rigged
+      - name: Commit applied corrections
+        if: ${{ inputs.apply_corrections }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mafia-mutations-project/assets/models3d/raw/*.glb \
+                  mafia-mutations-project/assets/models3d/rigged/*.glb \
+                  mafia-mutations-project/astra_corrections.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -q -m "Astra review: apply texture alignment corrections"
+            git push
+          fi
