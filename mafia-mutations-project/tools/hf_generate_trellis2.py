@@ -85,22 +85,43 @@ def main() -> None:
         fail(f"connect failed: {type(e).__name__}: {e} | {traceback.format_exc()[-600:]}")
     print("Connected to Space, endpoints:", getattr(client, "endpoints", "n/a"))
 
-    print(f"Generating GLB from {image} (resolution={args.resolution}, "
-          f"decimation_target={args.decimation_target}) ...")
+    print(f"Generating GLB from {image} via {args.space} ...")
     try:
-        result = client.predict(
-            handle_file(str(image)),          # image
-            float(args.seed),                 # seed
-            args.resolution,                  # resolution
-            7.5, 0.7, 12, 5.0,                # ss guidance/rescale/steps/t
-            7.5, 0.5, 12, 3.0,                # shape slat guidance/rescale/steps/t
-            1.0, 0.0, 12, 3.0,                # tex slat guidance/rescale/steps/t
-            float(args.decimation_target),    # decimation_target
-            float(args.texture_size),         # texture_size
-            api_name="/generate_glb",
-        )
+        if args.space.endswith("TRELLIS.2"):
+            result = client.predict(
+                handle_file(str(image)),          # image
+                float(args.seed),                 # seed
+                args.resolution,                  # resolution
+                7.5, 0.7, 12, 5.0,                # ss guidance/rescale/steps/t
+                7.5, 0.5, 12, 3.0,                # shape slat guidance/rescale/steps/t
+                1.0, 0.0, 12, 3.0,                # tex slat guidance/rescale/steps/t
+                float(args.decimation_target),    # decimation_target
+                float(args.texture_size),         # texture_size
+                api_name="/generate_glb",
+            )
+        else:
+            # trellis-community/TRELLIS: background-removal preprocessing first,
+            # then one generate call (GPU duration requested by the Space: 120s).
+            print("Preprocessing image (background removal)...")
+            pre = client.predict(handle_file(str(image)), api_name="/preprocess_image")
+            processed = extract_file(pre)
+            print("Preprocessed image ready, generating GLB...")
+            result = client.predict(
+                handle_file(processed),         # image
+                [],                             # multiimages (single-image mode)
+                float(args.seed),               # seed
+                7.5, 12,                        # ss guidance / steps
+                3.0, 12,                        # slat guidance / steps
+                "stochastic",                   # multiimage_algo
+                0.95,                           # mesh_simplify (keep ~95% of faces)
+                float(args.texture_size),       # texture_size
+                api_name="/generate_and_extract_glb",
+            )
+    except SystemExit:
+        raise
     except Exception as e:  # noqa: BLE001
-        fail(f"{type(e).__name__}: {e}")
+        import traceback
+        fail(f"{type(e).__name__}: {e} | {traceback.format_exc()[-600:]}")
 
     src = extract_file(result)
     out = Path(args.output)

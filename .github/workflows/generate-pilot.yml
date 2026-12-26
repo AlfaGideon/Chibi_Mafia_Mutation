@@ -1,4 +1,4 @@
-name: Generate pilot GLB (TRELLIS.2 via HF)
+name: Generate pilot GLB (TRELLIS via HF)
 
 on:
   workflow_dispatch:
