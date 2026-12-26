@@ -80,10 +80,12 @@
     <details class="token-box">
       <summary>Токен GitHub — только если хотите запускать одной кнопкой с этой страницы (необязательно)</summary>
       <p>Токен хранится <strong>только в этом браузере вашего телефона</strong> и никуда больше не уходит, кроме GitHub.
-        Создаётся один раз: на github.com откройте <strong>Settings → Developer settings → Personal access tokens →
-        Fine-grained tokens → Generate new token</strong>. Укажите: Repository access — только
-        <code>AlfaGideon/Chibi_Mafia_Mutation</code>; Permissions → Actions → <strong>Read and write</strong>. Остальное не трогаем.
-        Скопируйте токен и вставьте сюда. Ключ от Лачуги сюда НЕ вставляется — он уже лежит в секретах репозитория.</p>
+        Создаётся один раз по <a href="https://github.com/settings/personal-access-tokens/new?name=astra-launcher&amp;description=Zapusk+AI-proverki+modelej&amp;target_name=AlfaGideon&amp;expires_in=90" target="_blank" rel="noopener">прямой ссылке — форма создания токена</a>
+        (имя и срок уже заполнены). На странице GitHub сделайте три вещи: в <strong>Repository access</strong> выберите
+        «Only select repositories» и отметьте <code>AlfaGideon/Chibi_Mafia_Mutation</code>; в <strong>Permissions</strong> поставьте
+        Actions → <strong>Read and write</strong>; внизу нажмите зелёную <strong>Generate token</strong> и скопируйте
+        <code>github_pat_…</code> (показывается один раз!). Скопированное вставьте в поле ниже и нажмите «Сохранить в этом браузере».
+        Ключ от Лачуги сюда НЕ вставляется — он уже лежит в секретах репозитория.</p>
       <div class="row-btns">
         <input type="password" id="token" autocomplete="off" placeholder="github_pat_…">
         <button type="button" id="saveToken" class="small-btn">Сохранить в этом браузере</button>
