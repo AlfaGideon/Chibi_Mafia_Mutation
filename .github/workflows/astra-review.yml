@@ -39,6 +39,11 @@ on:
         options: [chat, responses]
         default: chat
         required: false
+      auto_pick_model:
+        description: "If the model id is not on the key, auto-pick the newest Astra/DeepSeek-Flash vision id from /models"
+        type: boolean
+        default: true
+        required: false
       apply_corrections:
         description: "Repaint + re-rig with the corrections and commit the result"
         type: boolean
@@ -73,8 +78,15 @@ jobs:
         if: ${{ inputs.mode == 'list_models' }}
         run: |
           python3 mafia-mutations-project/tools/astra_review.py \
-            --list-models --base-url "${{ inputs.base_url }}" 2>&1 | tee /tmp/models.txt
-          { echo '## Models on the key'; echo '```'; cat /tmp/models.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            --list-models --base-url "${{ inputs.base_url }}" 2>&1 | tee models_list.txt
+          { echo '## Models on the key'; echo '```'; cat models_list.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload model list
+        if: ${{ inputs.mode == 'list_models' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: astra-models-list
+          path: models_list.txt
+          if-no-files-found: warn
       - name: Build model list
         if: ${{ inputs.mode == 'review' }}
         id: models
@@ -98,8 +110,12 @@ jobs:
           echo "Models: $FILES"
       - name: Vision review (render sheets + API)
         if: ${{ inputs.mode == 'review' }}
+        env:
+          AUTO_PICK: ${{ inputs.auto_pick_model }}
         run: |
-          python3 mafia-mutations-project/tools/astra_review.py ${{ steps.models.outputs.files }} \
+          AUTO=""
+          if [ "$AUTO_PICK" = "true" ]; then AUTO="--auto-pick-model"; fi
+          python3 mafia-mutations-project/tools/astra_review.py ${{ steps.models.outputs.files }} $AUTO \
             --out-json mafia-mutations-project/astra_corrections.json \
             --report-json astra_report.json \
             --sheet-dir astra_sheets \

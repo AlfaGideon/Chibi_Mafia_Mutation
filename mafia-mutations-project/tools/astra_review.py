@@ -30,6 +30,7 @@ import base64
 import io
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -245,6 +246,31 @@ def list_models(base_url, api_key, order_id=""):
     return ids
 
 
+def pick_model(requested, available):
+    """Choose the vision model to actually call given ids present on the key.
+
+    Exact requested id wins. Otherwise prefer the newest *astra* id, then a
+    DeepSeek *flash* (vision) id, then any *vision* id; fall back to the
+    requested id and let the API report the error.
+    """
+    if not available or requested in available:
+        return requested
+
+    def version_key(mid):
+        return tuple(int(x) for x in re.findall(r"\d+", mid))
+
+    astra = [m for m in available if "astra" in m.lower()]
+    if astra:
+        return max(astra, key=version_key)
+    flash = [m for m in available if "deepseek" in m.lower() and "flash" in m.lower()]
+    if flash:
+        return max(flash, key=version_key)
+    vision = [m for m in available if "vision" in m.lower()]
+    if vision:
+        return vision[0]
+    return requested
+
+
 def sanitize(raw: dict):
     """Clip/validate one model's raw review -> (corrections, report_entry)."""
     corrections, views_report = {}, {}
@@ -291,6 +317,9 @@ def main() -> int:
     ap.add_argument("--api-style", default=os.environ.get("LLM_API_STYLE", "chat"),
                     choices=["chat", "responses"],
                     help="chat=/chat/completions (aggregators), responses=/responses")
+    ap.add_argument("--auto-pick-model", action="store_true",
+                    help="query /models first; if the requested id is not on the key, "
+                         "auto-pick the newest astra/flash vision id")
     ap.add_argument("--list-models", action="store_true",
                     help="print model ids available to the key (GET /models), then exit")
     ap.add_argument("--contact-only", action="store_true",
@@ -316,6 +345,15 @@ def main() -> int:
         for mid in ids:
             print(f"  {mid}")
         return 0
+
+    if args.auto_pick_model and not args.contact_only:
+        try:
+            available = list_models(args.base_url, api_key, order_id)
+            chosen = pick_model(args.model, available)
+            print(f"model: requested={args.model} available_on_key={available} -> using {chosen}")
+            args.model = chosen
+        except Exception as e:  # noqa: BLE001
+            print(f"WARNING: could not list models ({e}); keeping requested id {args.model}")
 
     files = []
     for p in args.paths:
