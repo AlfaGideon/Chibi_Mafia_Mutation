@@ -48,19 +48,19 @@ jobs:
           node-version: "20"
       - name: Install gradio_client
         run: pip install -q -U gradio_client
-      - name: Generate GLB via HF Space (TRELLIS.2)
+      - name: Generate GLB candidates (3 attempts)
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          IMAGE_PATH: ${{ inputs.image_path || 'mafia-mutations-project/assets/models/items/revolver.png' }}
-          OUTPUT_NAME: ${{ inputs.output_name || 'revolver' }}
-          RESOLUTION: ${{ inputs.resolution || '512' }}
-          DECIMATION: ${{ inputs.decimation_target || '100000' }}
         run: |
-          python3 mafia-mutations-project/tools/hf_generate_trellis2.py \
-            --image "$IMAGE_PATH" \
-            --output "generated/${OUTPUT_NAME}.glb" \
-            --resolution "$RESOLUTION" \
-            --decimation-target "$DECIMATION"
+          set -e
+          mkdir -p generated
+          gen() {
+            python3 mafia-mutations-project/tools/hf_generate_trellis2.py \
+              --image "$1" --output "generated/$2" --seed "$3"
+          }
+          gen "mafia-mutations-project/assets/models/items/revolver.png" "revolver_side_s42.glb" 42
+          gen "mafia-mutations-project/assets/models/items/revolver_34.png" "revolver_34_s42.glb" 42
+          gen "mafia-mutations-project/assets/models/items/revolver_34.png" "revolver_34_s7.glb" 7
       - name: Report raw triangles
         run: |
           python3 mafia-mutations-project/tools/check_glb.py generated 2>&1 | tee /tmp/raw-check.txt

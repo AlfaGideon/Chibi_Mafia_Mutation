@@ -33,7 +33,7 @@
 - [x] `night_butterfly` — новая роль, все 4 вида готовы в кабаре-образе v2 (front/back/left/right; бабочка видна в левом профиле, перо — в правом, правый глаз подмигивает — в правом профиле он закрыт); предметы: `items/fan.png`, `items/mask.png`, `items/butterfly_pin.png`
 - [x] `night_butterfly_bunny` — альтернативный скин Ночной бабочки (красный кроличий костюм с ушками и хвостиком), все 4 вида готовы: `characters/night_butterfly_bunny/front.png`, `back.png` (хвостик в полный вид), `left.png`, `right.png`
 - [x] `items/` носимые — 9 предметов готовы: `fedora_don.png`, `fedora_mafia.png`, `fedora_civilian.png`, `fedora_mutant.png`, `sheriff_hat.png`, `sheriff_badge.png` (одна звезда спереди), `stethoscope.png`, `medical_bag.png`, `cigar.png`
-- [x] `items/` ручные и настольные, батч 1 — 8 предметов готовы: `revolver.png`, `serum_vial.png`, `serum_syringe.png`, `role_card_front.png` (эмблема шляпы + пустая табличка под название роли), `role_card_back.png` (единая рубашка), `envelope.png`, `vote_tokens.png`, `table_lamp.png`
+- [x] `items/` ручные и настольные, батч 1 — 8 предметов готовы: `revolver.png`, `revolver_34.png` (3/4-ракурс для 3D-генерации), `serum_vial.png`, `serum_syringe.png`, `role_card_front.png` (эмблема шляпы + пустая табличка под название роли), `role_card_back.png` (единая рубашка), `envelope.png`, `vote_tokens.png`, `table_lamp.png`
 - [ ] `items/` осталось: `gavel.png` (молоток судьи), `notebook.png` (блокнот с карандашом), `ashtray.png` (пепельница) + варианты эмблем лицевой стороны карты для остальных ролей (револьвер / звезда / крест / череп / рукопожатие)
 
 ## Предметы — моделировать отдельно
