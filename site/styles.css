@@ -56,3 +56,7 @@ footer{border-top:1px solid #2A3F3B;color:var(--muted);padding:22px 0 40px;font-
 .flip-btn:active{transform:scale(.98)}
 
 .cta-btn{display:inline-block;margin-top:22px;background:var(--amber);color:#171006;font-weight:800;text-decoration:none;padding:14px 22px;border-radius:14px;font-size:17px}
+
+.dl-row{margin:0 14px 14px}
+.dl-btn{display:block;text-align:center;background:var(--panel2);color:var(--accent);border:2px solid var(--line);border-radius:12px;padding:12px;font-weight:800;text-decoration:none}
+.dl-btn:active{transform:scale(.99)}
