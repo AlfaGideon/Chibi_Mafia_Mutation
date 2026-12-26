@@ -1,0 +1,43 @@
+name: Unzip archive
+on:
+  pull_request:
+    types: [opened, synchronize]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Download archive from release upload-1
+        run: curl --fail -L -o mafia-mutations-project.zip "https://github.com/AlfaGideon/Chibi_Mafia_Mutation/releases/download/upload-1/mafia-mutations-project.zip"
+      - name: Unzip
+        run: |
+          unzip -o mafia-mutations-project.zip
+          find . -mindepth 2 -maxdepth 4 -name .git -type d -exec rm -rf {} + 2>/dev/null || true
+          rm -rf __MACOSX
+          rm -f mafia-mutations-project.zip
+      - name: Check for files over 95 MB
+        run: |
+          big=$(find . -type f -size +95M -not -path "./.git/*" -print)
+          if [ -n "$big" ]; then
+            echo "These files are over 95 MB and cannot be pushed to GitHub:"
+            echo "$big"
+            exit 1
+          fi
+          echo "No oversized files."
+      - name: Commit unpacked files back to PR branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing to commit"
+          else
+            git commit -m "Unpack mafia-mutations-project.zip from release upload-1"
+            git push origin "HEAD:${{ github.head_ref || github.ref_name }}"
+          fi
