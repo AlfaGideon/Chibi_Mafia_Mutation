@@ -32,8 +32,11 @@
      `X-Lachuga-Order` — добавь его в custom headers там же (значение — из кабинета).
 3. GitHub-коннектор (главный путь, ZIP не нужен): вкладка **Connectors → GitHub** → подключись по токену.
    Токен — fine-grained, только этот репозиторий: права **Contents: Read and write** (читать/пушить файлы),
-   **Actions: Read and write** (запускать наши workflow и смотреть логи). Создание — по ссылке из раздела
-   про токен на странице «AI-проверка моделей» нашего сайта (только добавьте там Contents).
+   **Actions: Read and write** (запускать наши workflow и смотреть логи). Токен создаётся по предзаполненной ссылке (права уже вшиты):
+   https://github.com/settings/personal-access-tokens/new?name=pocketagent-chibi&description=GitHub+connector+Chibi_Mafia_Mutation&target_name=AlfaGideon&expires_in=90&actions=write&contents=write
+   В форме останется выбрать репозиторий (**Only select repositories** → `AlfaGideon/Chibi_Mafia_Mutation`)
+   и нажать **Generate token**; проверить, что у Actions и Contents стоит именно Read and write.
+   (Это шире токена для кнопки на нашем сайте: там нужен только Actions, здесь коннектору нужны ещё и Contents.)
    Через коннектор агент смотрит репозиторий, пушит многофайловые коммиты с твоим подтверждением diff,
    запускает Actions (re-run/dispatch), читает логи и скачивает артефакты — всё без локальной папки.
    Скачанные локально клоны/коммиты PocketAgent не делает: упакованные git-операции он проводит именно
