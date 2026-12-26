@@ -51,7 +51,7 @@ jobs:
             fi
           }
           install_or_fail "torch CPU" torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cpu
-          install_or_fail "core deps" "numpy==1.26.4" "Pillow==10.1.0" "einops==0.7.0" "omegaconf==2.3.0" "transformers==4.35.0" "huggingface-hub==0.19.4" "tokenizers==0.14.1" "trimesh==4.0.5" "moderngl==5.10.0" "scikit-image==0.22.0" rembg imageio safetensors
+          install_or_fail "core deps" "numpy==1.26.4" "Pillow==10.1.0" "einops==0.7.0" "omegaconf==2.3.0" "transformers==4.35.0" "huggingface-hub==0.17.3" "tokenizers==0.14.1" "trimesh==4.0.5" "moderngl==5.10.0" "scikit-image==0.22.0" "rembg==2.0.57" imageio safetensors
           install_or_fail "xatlas" "xatlas==0.0.9"
           python3 -c "import torch, skimage.measure, xatlas, rembg, transformers; print('torch', torch.__version__, 'cuda:', torch.cuda.is_available())"
       - name: Clone TripoSR
