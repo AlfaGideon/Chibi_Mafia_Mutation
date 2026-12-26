@@ -25,10 +25,16 @@ on:
         options: ["128", "192", "256"]
         default: "256"
         required: true
+      bake_texture:
+        description: "Bake a 2048 texture atlas instead of vertex colors (slower)"
+        type: choice
+        options: ["false", "true"]
+        default: "false"
+        required: true
   # Pilot runs from the dev branch (dispatch is main-branch only):
   # push => batch of all character fronts.
   push:
-    branches: [arena/a3c0ab98-chibi-mafia-mutation]
+    branches: [arena/a3c0ab98-chibi-mafia-mutation, arena/1cae12cf-chibi-mafia-mutation]
     paths:
       - ".github/workflows/triposr-cpu.yml"
       - "mafia-mutations-project/tools/patch_triposr_cpu.py"
@@ -71,9 +77,10 @@ jobs:
         env:
           HUGGING_FACE_HUB_TOKEN: ${{ secrets.HF_TOKEN }}
           BATCH: ${{ inputs.batch || 'all' }}
-          IMAGE_PATH: ${{ inputs.image_path || 'mafia-mutations-project/assets/models/items/revolver_34.png' }}
-          OUTPUT_NAME: ${{ inputs.output_name || 'revolver_triposr' }}
+          IMAGE_PATH: ${{ inputs.image_path || 'mafia-mutations-project/assets/models/characters/civilian/front.png' }}
+          OUTPUT_NAME: ${{ inputs.output_name || 'civilian_bake' }}
           MC_RES: ${{ inputs.mc_resolution || '256' }}
+          BAKE: ${{ inputs.bake_texture || 'true' }}
         run: |
           set -e
           cd "$RUNNER_TEMP/TripoSR"
@@ -89,10 +96,25 @@ jobs:
             printf '%s\n' "$OUTPUT_NAME" > "$RUNNER_TEMP/names.txt"
           fi
           echo "::notice title=TripoSR batch::${#IMGS[@]} image(s), mc-resolution=$MC_RES"
-          time python3 run.py "${IMGS[@]}" \
-            --device cpu --mc-resolution "$MC_RES" \
-            --model-save-format obj \
-            --output-dir "$RUNNER_TEMP/out"
+          BAKE_FLAGS=""
+          if [ "$BAKE" = "true" ]; then BAKE_FLAGS="--bake-texture --texture-resolution 2048"; fi
+          echo "::notice title=TripoSR bake::bake=$BAKE flags=$BAKE_FLAGS"
+          set +e
+          RUN_CMD=(python3 run.py "${IMGS[@]}" --device cpu --mc-resolution "$MC_RES" --model-save-format obj $BAKE_FLAGS --output-dir "$RUNNER_TEMP/out")
+          if [ "$BAKE" = "true" ]; then
+            { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb; } > /tmp/apt.log 2>&1 \
+              || echo "::warning title=xvfb install::apt failed, bake may fail"
+            RUN_CMD=(xvfb-run -a -s "-screen 0 1024x768x24" python3 run.py "${IMGS[@]}" --device cpu --mc-resolution "$MC_RES" --model-save-format obj $BAKE_FLAGS --output-dir "$RUNNER_TEMP/out")
+          fi
+          time "${RUN_CMD[@]}" > /tmp/triposr.log 2>&1
+          CODE=$?
+          set -e
+          tail -30 /tmp/triposr.log
+          if [ "$CODE" -ne 0 ]; then
+            { echo '### TripoSR log tail'; echo '```'; tail -60 /tmp/triposr.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=TripoSR failed::$(tail -c 900 /tmp/triposr.log | tr '\n' ' ')"
+            exit "$CODE"
+          fi
           ls -R "$RUNNER_TEMP/out" | head -50
       - name: Convert OBJs to GLBs (fix winding)
         run: |
@@ -108,6 +130,11 @@ jobs:
               m = trimesh.load(src, process=True)
               if isinstance(m, trimesh.Scene):
                   m = m.dump(concatenate=True)
+              tex = os.path.join(os.path.dirname(src), "texture.png")
+              if os.path.exists(tex) and getattr(m, "visual", None) is not None and getattr(m.visual, "uv", None) is not None:
+                  from PIL import Image as _Image
+                  m.visual = trimesh.visual.TextureVisuals(uv=m.visual.uv, image=_Image.open(tex))
+                  print(name, "attached baked texture")
               if getattr(m, "is_watertight", False) and m.volume < 0:
                   m.faces = m.faces[:, ::-1]
                   print(name, "flipped winding (negative signed volume)")
