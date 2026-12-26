@@ -41,11 +41,18 @@ jobs:
       - name: Install CPU dependencies
         run: |
           pip install -q --upgrade pip
-          pip install -q torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q "numpy==1.26.4" "Pillow==10.1.0" "einops==0.7.0" "omegaconf==2.3.0" \
-            "transformers==4.35.0" "huggingface-hub==0.20.3" "tokenizers==0.15.0" \
-            "trimesh==4.0.5" "xatlas==0.0.9" "moderngl==5.10.0" "scikit-image==0.22.0" \
-            rembg imageio safetensors
+          install_or_fail() {
+            desc="$1"; shift
+            echo "::notice title=Install::$desc"
+            if ! pip install -q "$@" > /tmp/pip-install.log 2>&1; then
+              { echo "### Install failed: $desc"; echo '```'; tail -40 /tmp/pip-install.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+              echo "::error title=Install failed::$desc :: $(tail -c 400 /tmp/pip-install.log | tr '\n' ' ')"
+              exit 1
+            fi
+          }
+          install_or_fail "torch CPU" torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cpu
+          install_or_fail "core deps" "numpy==1.26.4" "Pillow==10.1.0" "einops==0.7.0" "omegaconf==2.3.0" "transformers==4.35.0" "huggingface-hub==0.20.3" "tokenizers==0.15.0" "trimesh==4.0.5" "moderngl==5.10.0" "scikit-image==0.22.0" rembg imageio safetensors
+          install_or_fail "xatlas" "xatlas==0.0.9"
           python3 -c "import torch, skimage.measure, xatlas, rembg, transformers; print('torch', torch.__version__, 'cuda:', torch.cuda.is_available())"
       - name: Clone TripoSR
         run: |
