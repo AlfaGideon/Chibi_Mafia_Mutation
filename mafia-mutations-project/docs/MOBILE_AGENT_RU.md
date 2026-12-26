@@ -37,6 +37,12 @@
    В форме останется выбрать репозиторий (**Only select repositories** → `AlfaGideon/Chibi_Mafia_Mutation`)
    и нажать **Generate token**; проверить, что у Actions и Contents стоит именно Read and write.
    (Это шире токена для кнопки на нашем сайте: там нужен только Actions, здесь коннектору нужны ещё и Contents.)
+   Если агент будет сам добавлять/менять файлы в `.github/workflows/` или создавать Pull Request,
+   GitHub вернёт 403 без ещё двух прав — тогда сгенерируй расширенный токен (заменит предыдущий в коннекторе):
+   https://github.com/settings/personal-access-tokens/new?name=pocketagent-ci&description=GitHub+connector+full+Chibi_Mafia_Mutation&target_name=AlfaGideon&expires_in=90&contents=write&actions=write&workflows=write&pull_requests=write
+   (Workflows бывает только «write» — это нормально; репозиторий в форме выбрать как обычно. Пилотная
+   ветка `fix/paint-visibility` с `tools/paint_pilot.py` ждала именно этого: без Workflows нельзя
+   добавить автоматическую сборку, без Pull requests — открыть PR.)
    Через коннектор агент смотрит репозиторий, пушит многофайловые коммиты с твоим подтверждением diff,
    запускает Actions (re-run/dispatch), читает логи и скачивает артефакты — всё без локальной папки.
    Скачанные локально клоны/коммиты PocketAgent не делает: упакованные git-операции он проводит именно
