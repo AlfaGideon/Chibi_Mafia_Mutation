@@ -1,0 +1,30 @@
+name: Unzip archive
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download archive from release upload-1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download upload-1 --pattern "mafia-mutations-project.zip" --dir .
+      - name: Unzip
+        run: |
+          unzip -o mafia-mutations-project.zip
+          find . -mindepth 2 -name .git -type d -exec rm -rf {} +
+          rm -f mafia-mutations-project.zip
+      - name: Commit unpacked files to upload-archive branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b upload-archive
+          git add -A
+          git commit -m "Unzip mafia-mutations-project.zip from release upload-1" || echo "nothing to commit"
+          git push origin upload-archive
