@@ -82,3 +82,5 @@ jobs:
             generated/
             optimized/
           if-no-files-found: error
+
+# rerun to surface triangle counts in annotations
