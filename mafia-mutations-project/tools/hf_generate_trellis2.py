@@ -73,6 +73,13 @@ def hunyuan_raw_glb(args, token: str) -> str:
     base = f"https://{author.lower()}-{name.lower()}.hf.space"
     api = base + "/gradio_api"
     headers = {"Authorization": f"Bearer {token}"}
+    # Share cookies across all raw requests: HF Spaces routes by cookie, and
+    # the /call/ stream must land on the same replica as the POST.
+    import http.cookiejar
+    _opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+    )
+    urllib.request.urlopen = _opener.open  # noqa: SLF001
     print(f"Hunyuan raw API base: {base}")
     print("::notice title=Hunyuan raw::bypassing broken /gradio_api/info (HTTP 500)")
 
