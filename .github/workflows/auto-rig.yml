@@ -1,0 +1,51 @@
+name: Auto-rig models (procedural skeleton + skin)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "glb path or directory to rig (default: all raw characters)"
+        type: string
+        default: "mafia-mutations-project/assets/models3d/raw"
+        required: true
+  push:
+    branches: [main, arena/e9b42d91-chibi-mafia-mutation]
+    paths:
+      - "mafia-mutations-project/assets/models3d/raw/**"
+      - "mafia-mutations-project/tools/auto_rig.py"
+      - "mafia-mutations-project/tools/fix_glb_orientation.py"
+      - ".github/workflows/auto-rig.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  rig:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install numpy
+        run: pip install "numpy==1.26.4"
+      - name: Fix orientation of raw models (idempotent)
+        run: python3 mafia-mutations-project/tools/fix_glb_orientation.py mafia-mutations-project/assets/models3d/raw
+      - name: Auto-rig (17-joint chibi skeleton, pose-tested)
+        run: |
+          TARGET="${{ inputs.target }}"
+          python3 mafia-mutations-project/tools/auto_rig.py "$TARGET" 2>&1 | tee /tmp/rig.txt
+          { echo '```'; cat /tmp/rig.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Validate rigged models
+        run: python3 mafia-mutations-project/tools/validate_models.py --require-skin --require-texture mafia-mutations-project/assets/models3d/rigged
+      - name: Commit rigged GLBs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mafia-mutations-project/assets/models3d/rigged/*.glb mafia-mutations-project/assets/models3d/raw/*.glb
+          if git diff --cached --quiet; then
+            echo "No rig changes to commit"
+          else
+            git commit -q -m "Auto-rig: procedural chibi skeletons for raw models"
+            git push
+          fi

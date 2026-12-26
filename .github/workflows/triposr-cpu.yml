@@ -34,7 +34,7 @@ on:
   # Pilot runs from the dev branch (dispatch is main-branch only):
   # push => batch of all character fronts.
   push:
-    branches: [arena/a3c0ab98-chibi-mafia-mutation, arena/1cae12cf-chibi-mafia-mutation]
+    branches: [arena/a3c0ab98-chibi-mafia-mutation, arena/1cae12cf-chibi-mafia-mutation, arena/e9b42d91-chibi-mafia-mutation]
     paths:
       - ".github/workflows/triposr-cpu.yml"
       - "mafia-mutations-project/tools/patch_triposr_cpu.py"
@@ -143,6 +143,10 @@ jobs:
               print(name, "faces:", len(m.faces), "->", out)
           PYEOF
           ls -lh generated/
+      - name: Fix orientation (TripoSR is Z-up, glTF/Godot are Y-up)
+        run: |
+          python3 mafia-mutations-project/tools/fix_glb_orientation.py generated
+          python3 mafia-mutations-project/tools/validate_models.py --no-upright generated
       - name: Commit GLBs to repo (raw masters)
         run: |
           mkdir -p mafia-mutations-project/assets/models3d/raw
