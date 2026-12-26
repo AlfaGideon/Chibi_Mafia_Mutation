@@ -1,0 +1,153 @@
+name: Generate GLB via TripoSR CPU (GitHub Actions, no HF quota)
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: "single = one image below; all = all character fronts"
+        type: choice
+        options: ["single", "all"]
+        default: "single"
+        required: true
+      image_path:
+        description: "Reference image in repo (single mode)"
+        type: string
+        default: "mafia-mutations-project/assets/models/items/revolver_34.png"
+        required: true
+      output_name:
+        description: "Base name for the generated model (single mode)"
+        type: string
+        default: "revolver_triposr"
+        required: true
+      mc_resolution:
+        description: "Marching-cubes resolution (128=fast, 256=dense)"
+        type: choice
+        options: ["128", "192", "256"]
+        default: "256"
+        required: true
+  # Pilot runs from the dev branch (dispatch is main-branch only):
+  # push => batch of all character fronts.
+  push:
+    branches: [arena/a3c0ab98-chibi-mafia-mutation]
+    paths:
+      - ".github/workflows/triposr-cpu.yml"
+      - "mafia-mutations-project/tools/patch_triposr_cpu.py"
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU dependencies
+        run: |
+          pip install -q --upgrade pip
+          install_or_fail() {
+            desc="$1"; shift
+            echo "::notice title=Install::$desc"
+            if ! pip install -q "$@" > /tmp/pip-install.log 2>&1; then
+              { echo "### Install failed: $desc"; echo '```'; tail -40 /tmp/pip-install.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+              echo "::error title=Install failed::$desc :: $(tail -c 400 /tmp/pip-install.log | tr '\n' ' ')"
+              exit 1
+            fi
+          }
+          install_or_fail "torch CPU" torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cpu
+          install_or_fail "core deps" "numpy==1.26.4" "Pillow==10.1.0" "einops==0.7.0" "omegaconf==2.3.0" "transformers==4.35.0" "huggingface-hub==0.17.3" "tokenizers==0.14.1" "trimesh==4.0.5" "moderngl==5.10.0" "scikit-image==0.22.0" "rembg==2.0.57" imageio safetensors
+          install_or_fail "xatlas" "xatlas==0.0.9"
+          python3 -c "import torch, skimage.measure, xatlas, rembg, transformers; print('torch', torch.__version__, 'cuda:', torch.cuda.is_available())"
+      - name: Clone TripoSR
+        run: |
+          git clone --depth 1 https://github.com/VAST-AI-Research/TripoSR "$RUNNER_TEMP/TripoSR"
+          echo "TripoSR commit: $(git -C "$RUNNER_TEMP/TripoSR" rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Patch TripoSR to scikit-image marching cubes (CPU)
+        run: python3 mafia-mutations-project/tools/patch_triposr_cpu.py "$RUNNER_TEMP/TripoSR/tsr/models/isosurface.py"
+      - name: Generate meshes on CPU (TripoSR)
+        env:
+          HUGGING_FACE_HUB_TOKEN: ${{ secrets.HF_TOKEN }}
+          BATCH: ${{ inputs.batch || 'all' }}
+          IMAGE_PATH: ${{ inputs.image_path || 'mafia-mutations-project/assets/models/items/revolver_34.png' }}
+          OUTPUT_NAME: ${{ inputs.output_name || 'revolver_triposr' }}
+          MC_RES: ${{ inputs.mc_resolution || '256' }}
+        run: |
+          set -e
+          cd "$RUNNER_TEMP/TripoSR"
+          MODELS="$GITHUB_WORKSPACE/mafia-mutations-project/assets/models"
+          if [ "$BATCH" = "all" ]; then
+            NAMES=(civilian doctor don mafia mutant sheriff terrorist werewolf_human werewolf_beast night_butterfly night_butterfly_bunny sergeant)
+            IMGS=()
+            for n in "${NAMES[@]}"; do IMGS+=("$MODELS/characters/$n/front.png"); done
+            printf '%s\n' "${NAMES[@]}" > "$RUNNER_TEMP/names.txt"
+          else
+            NAMES=("$OUTPUT_NAME")
+            IMGS=("$GITHUB_WORKSPACE/$IMAGE_PATH")
+            printf '%s\n' "$OUTPUT_NAME" > "$RUNNER_TEMP/names.txt"
+          fi
+          echo "::notice title=TripoSR batch::${#IMGS[@]} image(s), mc-resolution=$MC_RES"
+          time python3 run.py "${IMGS[@]}" \
+            --device cpu --mc-resolution "$MC_RES" \
+            --model-save-format obj \
+            --output-dir "$RUNNER_TEMP/out"
+          ls -R "$RUNNER_TEMP/out" | head -50
+      - name: Convert OBJs to GLBs (fix winding)
+        run: |
+          mkdir -p generated
+          python3 - <<'PYEOF'
+          import os
+          import trimesh
+
+          tmp = os.environ["RUNNER_TEMP"]
+          names = open(os.path.join(tmp, "names.txt")).read().split()
+          for i, name in enumerate(names):
+              src = os.path.join(tmp, "out", str(i), "mesh.obj")
+              m = trimesh.load(src, process=True)
+              if isinstance(m, trimesh.Scene):
+                  m = m.dump(concatenate=True)
+              if getattr(m, "is_watertight", False) and m.volume < 0:
+                  m.faces = m.faces[:, ::-1]
+                  print(name, "flipped winding (negative signed volume)")
+              out = os.path.join("generated", name + ".glb")
+              m.export(out)
+              print(name, "faces:", len(m.faces), "->", out)
+          PYEOF
+          ls -lh generated/
+      - name: Commit GLBs to repo (raw masters)
+        run: |
+          mkdir -p mafia-mutations-project/assets/models3d/raw
+          cp generated/*.glb mafia-mutations-project/assets/models3d/raw/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mafia-mutations-project/assets/models3d/raw/*.glb
+          if git diff --cached --quiet; then
+            echo "No GLB changes to commit"
+          else
+            git commit -q -m "Add TripoSR-generated GLBs (raw masters)"
+            git push
+          fi
+      - name: Report raw triangles
+        run: |
+          python3 mafia-mutations-project/tools/check_glb.py generated 2>&1 | tee /tmp/raw-check.txt
+          { echo '```'; cat /tmp/raw-check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Optimize copy with glTF-Transform (meshopt)
+        run: |
+          mkdir -p optimized
+          for f in generated/*.glb; do
+            [ -e "$f" ] || continue
+            npx -y @gltf-transform/cli optimize "$f" "optimized/$(basename "$f")" --compress meshopt
+          done
+      - name: Report optimized triangles
+        run: |
+          python3 mafia-mutations-project/tools/check_glb.py optimized 2>&1 | tee /tmp/opt-check.txt
+          { echo '```'; cat /tmp/opt-check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: triposr-glb
+          path: |
+            generated/
+            optimized/
+          if-no-files-found: error

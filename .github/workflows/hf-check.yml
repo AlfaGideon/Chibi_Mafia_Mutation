@@ -1,0 +1,78 @@
+name: HF token check
+
+# Manual diagnostic only. Uses repository secret HF_TOKEN inside the runner;
+# the token value itself is never printed.
+
+on:
+  workflow_dispatch:
+  # Временный запуск для проверки с ветки разработки (dispatch доступен только с main):
+  push:
+    branches: [arena/a3c0ab98-chibi-mafia-mutation]
+    paths: [".github/workflows/hf-check.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate HF_TOKEN against Hugging Face API
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, urllib.request, urllib.error
+
+          lines = []
+          def log(s):
+              lines.append(str(s))
+
+          def finish(ok, msg):
+              log("RESULT: " + ("OK" if ok else "FAIL") + " - " + msg)
+              text = "\n".join(lines)
+              print(text)
+              summary = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary:
+                  with open(summary, "a", encoding="utf-8") as fh:
+                      fh.write("\n## HF_TOKEN check\n\n```\n" + text + "\n```\n")
+              flat = "; ".join(lines).replace("\n", " ")
+              if ok:
+                  print(f"::notice title=HF_TOKEN check passed::{flat}")
+              else:
+                  print(f"::error title=HF_TOKEN check failed::{flat}")
+                  raise SystemExit(1)
+
+          token = os.environ.get("HF_TOKEN", "")
+          log(f"secret_present: {bool(token)}")
+          log(f"length: {len(token)}")
+          log(f"starts_with_hf_: {token.startswith('hf_')}")
+          log(f"looks_like_six_word_phrase: {token.count('-') >= 5 and ' ' not in token and not token.startswith('hf_')}")
+
+          if not token:
+              finish(False, "HF_TOKEN secret is missing or empty")
+
+          req = urllib.request.Request(
+              "https://huggingface.co/api/whoami-v2",
+              headers={"Authorization": f"Bearer {token}"},
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  data = json.load(resp)
+                  log("http_status: 200")
+                  log(f"account_name: {data.get('name') or data.get('user')}")
+                  log(f"account_type: {data.get('type')}")
+                  auth = data.get("auth", {})
+                  at = auth.get("accessToken", {}) if isinstance(auth, dict) else {}
+                  log(f"token_role: {at.get('role')}")
+                  finish(True, "token is valid")
+          except urllib.error.HTTPError as e:
+              body = e.read().decode("utf-8", "replace")[:200]
+              log(f"http_status: {e.code}")
+              log(f"hf_error: {body}")
+              finish(False, "Hugging Face rejected this token")
+          except Exception as e:  # noqa: BLE001
+              finish(False, f"network/error: {type(e).__name__} {str(e)[:200]}")
+          PYEOF
+
+# rerun: after HF_TOKEN replacement

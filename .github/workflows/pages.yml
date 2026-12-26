@@ -2,10 +2,11 @@ name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [main, arena/b56dd0d8-chibi-mafia-mutation]
+    branches: [main, arena/b56dd0d8-chibi-mafia-mutation, arena/a3c0ab98-chibi-mafia-mutation]
     paths:
       - "site/**"
       - "mafia-mutations-project/assets/models/**"
+      - "mafia-mutations-project/assets/models3d/raw/**"
       - "mafia-mutations-project/docs/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:

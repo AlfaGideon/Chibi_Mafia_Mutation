@@ -104,6 +104,7 @@ def main() -> int:
             status = f"OVER BUDGET ({args.max_triangles})"
             failed = True
         print(f"- `{f}`: {tris} triangles, {verts} vertices, {prims} primitives — {status}")
+        print(f"::notice title=Triangles::{f}: {tris} triangles, {verts} vertices")
 
     print(f"\nTotal files: {len(files)} | Max triangles in one model: {worst}")
     if failed:
