@@ -28,9 +28,11 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install numpy
-        run: pip install "numpy==1.26.4"
+        run: pip install "numpy==1.26.4" "Pillow==10.1.0"
       - name: Fix orientation of raw models (idempotent)
-        run: python3 mafia-mutations-project/tools/fix_glb_orientation.py mafia-mutations-project/assets/models3d/raw
+        run: |
+          python3 mafia-mutations-project/tools/fix_glb_orientation.py mafia-mutations-project/assets/models3d/raw
+          python3 mafia-mutations-project/tools/fix_glb_materials.py mafia-mutations-project/assets/models3d/raw
       - name: Auto-rig (17-joint chibi skeleton, pose-tested)
         run: |
           TARGET="${{ inputs.target }}"

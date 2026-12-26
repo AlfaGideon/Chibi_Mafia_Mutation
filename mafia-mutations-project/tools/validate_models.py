@@ -275,7 +275,15 @@ def validate_file(path: Path, opts) -> list:
             mat_idx = prim.get("material")
             if mat_idx is not None:
                 mat = doc.get("materials", [])[mat_idx] if mat_idx < len(doc.get("materials", [])) else {}
-                tex = mat.get("pbrMetallicRoughness", {}).get("baseColorTexture")
+                pbr = mat.get("pbrMetallicRoughness", {})
+                factor = pbr.get("baseColorFactor")
+                if factor and max(factor[:3]) < 0.9:
+                    issues.append(Issue("warning",
+                                        f"{where}: baseColorFactor {factor[:3]} darkens the texture "
+                                        f"(TripoSR export trap - run fix_glb_materials.py)"))
+                if mat.get("alphaMode") == "BLEND":
+                    issues.append(Issue("warning", f"{where}: alphaMode=BLEND (atlas alpha may punch holes)"))
+                tex = pbr.get("baseColorTexture")
                 if tex is not None:
                     has_texture = True
                     t_idx = tex.get("index", -1)
