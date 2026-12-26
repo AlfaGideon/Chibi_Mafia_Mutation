@@ -102,6 +102,11 @@ def main() -> None:
         else:
             # trellis-community/TRELLIS: background-removal preprocessing first,
             # then one generate call (GPU duration requested by the Space: 120s).
+            try:
+                client.predict(api_name="/start_session")
+                print("Session started (server tmp dir created)")
+            except Exception as e:  # noqa: BLE001
+                print(f"start_session call failed (continuing): {type(e).__name__}: {e}")
             print("Preprocessing image (background removal)...")
             pre = client.predict(handle_file(str(image)), api_name="/preprocess_image")
             processed = extract_file(pre)
