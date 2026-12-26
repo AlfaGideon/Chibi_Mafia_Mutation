@@ -38,6 +38,112 @@ def extract_file(result) -> str:
     return str(result)
 
 
+def save_result(src: str, out: Path, image, space: str) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if src.startswith(("http://", "https://")):
+        import urllib.request
+        print(f"Downloading generated GLB from returned URL: {src[:120]}...")
+        urllib.request.urlretrieve(src, out)  # noqa: S310 - fixed Space URL
+    else:
+        if not Path(src).is_file():
+            fail(f"returned file path does not exist locally: {src}")
+        shutil.copy2(src, out)
+    size_kb = out.stat().st_size // 1024
+    print(f"DONE: {out} ({size_kb} KiB)")
+    print(f"::notice title=Generated::{out} ({size_kb} KiB) via {space}")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as fh:
+            fh.write(f"\nGenerated: `{out}` ({size_kb} KiB) from `{image}` via {space}\n")
+
+
+def hunyuan_raw_glb(args, token: str) -> str:
+    """Call generation_all via the raw Gradio HTTP API (/call/ protocol).
+
+    tencent/Hunyuan3D-2mini-Turbo's /gradio_api/info returns HTTP 500, which
+    breaks gradio_client's Client() constructor. The /call/ endpoints work.
+    """
+    import json
+    import mimetypes
+    import secrets
+    import urllib.parse
+    import urllib.request
+
+    author, name = args.space.split("/", 1)
+    base = f"https://{author.lower()}-{name.lower()}.hf.space"
+    api = base + "/gradio_api"
+    headers = {"Authorization": f"Bearer {token}"}
+    print(f"Hunyuan raw API base: {base}")
+    print("::notice title=Hunyuan raw::bypassing broken /gradio_api/info (HTTP 500)")
+
+    def upload(p) -> dict:
+        p = Path(p)
+        boundary = "----ArenaBoundary" + secrets.token_hex(8)
+        mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+        body = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="files"; filename="{p.name}"\r\n'
+            f"Content-Type: {mime}\r\n\r\n"
+        ).encode() + p.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+        req = urllib.request.Request(
+            api + "/upload", data=body, method="POST",
+            headers={**headers, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        with urllib.request.urlopen(req, timeout=180) as r:
+            paths = json.loads(r.read().decode())
+        return {"path": paths[0], "meta": {"_type": "gradio.FileData"}}
+
+    def mv(p):
+        return upload(p) if p else None
+
+    payload = {
+        "data": [
+            "", upload(args.image), mv(args.front), mv(args.back), mv(args.left), mv(args.right),
+            5, 5.0, int(args.seed), int(args.octree), True, 8000, False,
+        ],
+        "session_hash": secrets.token_hex(8),
+    }
+    print("Hunyuan raw: calling /generation_all (60s GPU)...", flush=True)
+    req = urllib.request.Request(
+        api + "/call/generation_all", data=json.dumps(payload).encode(),
+        headers={**headers, "Content-Type": "application/json"}, method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=180) as r:
+        event_id = json.loads(r.read().decode())["event_id"]
+    print(f"Hunyuan raw: event_id={event_id}; streaming results...")
+    print(f"::notice title=Hunyuan event::{event_id}")
+    req = urllib.request.Request(f"{api}/call/generation_all/{event_id}", headers=headers)
+    textured, msgs = None, []
+    with urllib.request.urlopen(req, timeout=1800) as r:
+        for raw_line in r:
+            line = raw_line.decode("utf-8", "replace").strip()
+            if not line.startswith("data:"):
+                continue
+            try:
+                msg = json.loads(line[5:].strip())
+            except Exception:
+                continue
+            msgs.append(str(msg)[:160])
+            if isinstance(msg, dict) and msg.get("msg") == "error":
+                fail(f"Hunyuan Space error: {str(msg)[:300]}")
+            stack = [msg]
+            while stack:
+                x = stack.pop()
+                if isinstance(x, dict):
+                    pth = x.get("path") or ""
+                    if isinstance(pth, str) and "textured_mesh" in pth and pth.endswith(".glb"):
+                        textured = x
+                    stack.extend(x.values())
+                elif isinstance(x, list):
+                    stack.extend(x)
+    print("Last SSE messages:", msgs[-5:])
+    if not textured:
+        fail(f"textured_mesh GLB not found in stream; last msgs={msgs[-4:]}")
+    if textured.get("url"):
+        return textured["url"]
+    return f"{api}/file={urllib.parse.quote(textured['path'])}"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--image", required=True, help="input PNG/JPG reference")
@@ -60,6 +166,23 @@ def main() -> None:
     image = Path(args.image)
     if not image.is_file():
         fail(f"input image not found: {image}")
+
+    if "Hunyuan3D-2mini-Turbo" in args.space:
+        # Raw HTTP API: this Space's /gradio_api/info 500s (breaks gradio_client).
+        try:
+            src = hunyuan_raw_glb(args, token)
+        except SystemExit:
+            raise
+        except Exception as e:  # noqa: BLE001
+            import traceback
+            detail = ""
+            try:
+                detail = e.read().decode("utf-8", "replace")[:300]
+            except Exception:
+                pass
+            fail(f"{type(e).__name__}: {e} {detail} | {traceback.format_exc()[-600:]}")
+        save_result(src, Path(args.output), image, args.space)
+        return
 
     try:
         from gradio_client import Client, handle_file
@@ -199,25 +322,7 @@ def main() -> None:
         import traceback
         fail(f"{type(e).__name__}: {e} | {traceback.format_exc()[-600:]}")
 
-    src = extract_file(result)
-    out = Path(args.output)
-    out.parent.mkdir(parents=True, exist_ok=True)
-
-    if src.startswith("http://") or src.startswith("https://"):
-        import urllib.request
-        print(f"Downloading generated GLB from returned URL: {src[:120]}...")
-        urllib.request.urlretrieve(src, out)  # noqa: S310 - fixed Space URL
-    else:
-        if not Path(src).is_file():
-            fail(f"returned file path does not exist locally: {src}")
-        shutil.copy2(src, out)
-
-    size_kb = out.stat().st_size // 1024
-    print(f"DONE: {out} ({size_kb} KiB)")
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        with open(summary, "a", encoding="utf-8") as fh:
-            fh.write(f"\nGenerated: `{out}` ({size_kb} KiB) from `{image}` via {args.space}\n")
+    save_result(extract_file(result), Path(args.output), image, args.space)
 
 
 if __name__ == "__main__":
