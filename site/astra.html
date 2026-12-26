@@ -80,10 +80,12 @@
     <details class="token-box">
       <summary>Токен GitHub — только если хотите запускать одной кнопкой с этой страницы (необязательно)</summary>
       <p>Токен хранится <strong>только в этом браузере вашего телефона</strong> и никуда больше не уходит, кроме GitHub.
-        Создаётся один раз по <a href="https://github.com/settings/personal-access-tokens/new?name=astra-launcher&amp;description=Zapusk+AI-proverki+modelej&amp;target_name=AlfaGideon&amp;expires_in=90" target="_blank" rel="noopener">прямой ссылке — форма создания токена</a>
+        Создаётся один раз по <a href="https://github.com/settings/personal-access-tokens/new?name=astra-launcher&amp;description=Zapusk+AI-proverki+modelej&amp;target_name=AlfaGideon&amp;expires_in=90&amp;actions=write" target="_blank" rel="noopener">прямой ссылке — форма создания токена</a>
         (имя и срок уже заполнены). На странице GitHub сделайте три вещи: в <strong>Repository access</strong> выберите
-        «Only select repositories» и отметьте <code>AlfaGideon/Chibi_Mafia_Mutation</code>; в <strong>Permissions</strong> поставьте
-        Actions → <strong>Read and write</strong>; внизу нажмите зелёную <strong>Generate token</strong> и скопируйте
+        «Only select repositories» и отметьте <code>AlfaGideon/Chibi_Mafia_Mutation</code>; в <strong>Permissions</strong> у Actions
+        должно быть <strong>Read and write</strong> (ссылка выше уже ставит это право — проверьте, что в выпадающем списке
+        именно «Read and write», а не «Read-only»: обычный токен изменить нельзя, придётся генерировать новый);
+        внизу нажмите зелёную <strong>Generate token</strong> и скопируйте
         <code>github_pat_…</code> (показывается один раз!). Скопированное вставьте в поле ниже и нажмите «Сохранить в этом браузере».
         Ключ от Лачуги сюда НЕ вставляется — он уже лежит в секретах репозитория.</p>
       <div class="row-btns">
