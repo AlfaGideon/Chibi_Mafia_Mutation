@@ -146,6 +146,7 @@ jobs:
       - name: Fix orientation (TripoSR is Z-up, glTF/Godot are Y-up)
         run: |
           python3 mafia-mutations-project/tools/fix_glb_orientation.py generated
+          python3 mafia-mutations-project/tools/fix_glb_materials.py generated
           python3 mafia-mutations-project/tools/validate_models.py --no-upright generated
       - name: Commit GLBs to repo (raw masters)
         run: |
