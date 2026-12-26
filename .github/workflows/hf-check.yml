@@ -1,0 +1,56 @@
+name: HF token check
+
+# Manual diagnostic only. Uses repository secret HF_TOKEN inside the runner;
+# the token value itself is never printed.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate HF_TOKEN against Hugging Face API
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, urllib.request, urllib.error
+
+          token = os.environ.get("HF_TOKEN", "")
+          print("secret_present:", bool(token))
+          print("length:", len(token))
+          print("starts_with_hf_:", token.startswith("hf_"))
+          print("looks_like_six_word_phrase:", token.count("-") >= 5 and " " not in token and not token.startswith("hf_"))
+
+          if not token:
+              print("RESULT: FAIL - HF_TOKEN secret is missing or empty")
+              raise SystemExit(1)
+
+          req = urllib.request.Request(
+              "https://huggingface.co/api/whoami-v2",
+              headers={"Authorization": f"Bearer {token}"},
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  data = json.load(resp)
+                  print("http_status: 200")
+                  print("account_name:", data.get("name") or data.get("user"))
+                  print("account_type:", data.get("type"))
+                  auth = data.get("auth", {})
+                  at = auth.get("accessToken", {}) if isinstance(auth, dict) else {}
+                  print("token_role:", at.get("role"))
+                  print("RESULT: OK - token is valid")
+          except urllib.error.HTTPError as e:
+              body = e.read().decode("utf-8", "replace")[:200]
+              print("http_status:", e.code)
+              print("hf_error:", body)
+              print("RESULT: FAIL - Hugging Face rejected this token")
+              raise SystemExit(1)
+          except Exception as e:  # noqa: BLE001
+              print("RESULT: FAIL - network/error:", type(e).__name__, str(e)[:200])
+              raise SystemExit(1)
+          PYEOF
