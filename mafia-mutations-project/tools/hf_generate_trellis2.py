@@ -114,12 +114,12 @@ def main() -> None:
             result = client.predict(
                 handle_file(processed),         # image
                 [],                             # multiimages (single-image mode)
-                float(args.seed),               # seed
+                int(args.seed),                 # seed (UI sends int)
                 7.5, 12,                        # ss guidance / steps
                 3.0, 12,                        # slat guidance / steps
                 "stochastic",                   # multiimage_algo
                 0.95,                           # mesh_simplify (keep ~95% of faces)
-                float(args.texture_size),       # texture_size
+                int(args.texture_size),         # texture_size (UI sends int)
                 api_name="/generate_and_extract_glb",
             )
     except SystemExit:
