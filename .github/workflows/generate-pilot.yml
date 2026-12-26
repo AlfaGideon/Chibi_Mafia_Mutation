@@ -48,37 +48,55 @@ jobs:
           node-version: "20"
       - name: Install gradio_client
         run: pip install -q -U gradio_client
-      - name: Generate draft GLB via SF3D (shape check)
+      - name: Generate test batch via Hunyuan3D-2mini-Turbo (60s each)
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          set -e
           mkdir -p generated
+          P="mafia-mutations-project/assets/models"
+          S="tencent/Hunyuan3D-2mini-Turbo"
           python3 mafia-mutations-project/tools/hf_generate_trellis2.py \
-            --space "stabilityai/stable-fast-3d" \
-            --image "mafia-mutations-project/assets/models/items/revolver_34.png" \
-            --output "generated/sf3d_revolver_34.glb" \
-            --seed 42
+            --space "$S" --image "$P/items/revolver_34.png" \
+            --front "$P/items/revolver_34.png" \
+            --output "generated/revolver_hunyuan.glb" --seed 42 \
+            || echo "::warning title=Hunyuan failed::revolver_hunyuan"
+          python3 mafia-mutations-project/tools/hf_generate_trellis2.py \
+            --space "$S" --image "$P/characters/civilian/front.png" \
+            --front "$P/characters/civilian/front.png" \
+            --back "$P/characters/civilian/back.png" \
+            --left "$P/characters/civilian/left.png" \
+            --right "$P/characters/civilian/right.png" \
+            --output "generated/civilian_hunyuan.glb" --seed 42 \
+            || echo "::warning title=Hunyuan failed::civilian_hunyuan"
       - name: Report raw triangles
         run: |
-          python3 mafia-mutations-project/tools/check_glb.py generated 2>&1 | tee /tmp/raw-check.txt
-          { echo '```'; cat /tmp/raw-check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          ls -la generated/ || true
+          if ls generated/*.glb >/dev/null 2>&1; then
+            python3 mafia-mutations-project/tools/check_glb.py generated 2>&1 | tee /tmp/raw-check.txt
+            { echo '```'; cat /tmp/raw-check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No GLB generated this run (quota exhausted?)" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Optimize copy with glTF-Transform (meshopt)
         run: |
           mkdir -p optimized
           for f in generated/*.glb; do
+            [ -e "$f" ] || continue
             npx -y @gltf-transform/cli optimize "$f" "optimized/$(basename "$f")" --compress meshopt
           done
       - name: Report optimized triangles
         run: |
-          python3 mafia-mutations-project/tools/check_glb.py optimized 2>&1 | tee /tmp/opt-check.txt
-          { echo '```'; cat /tmp/opt-check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if ls optimized/*.glb >/dev/null 2>&1; then
+            python3 mafia-mutations-project/tools/check_glb.py optimized 2>&1 | tee /tmp/opt-check.txt
+            { echo '```'; cat /tmp/opt-check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: pilot-glb
           path: |
             generated/
             optimized/
-          if-no-files-found: error
+          if-no-files-found: warn
 
 # rerun to surface triangle counts in annotations

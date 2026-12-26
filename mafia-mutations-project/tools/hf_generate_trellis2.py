@@ -47,6 +47,11 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--decimation-target", type=int, default=300000)
     ap.add_argument("--texture-size", type=int, default=2048)
+    ap.add_argument("--front", default=None, help="multi-view FRONT image (Hunyuan MV mode)")
+    ap.add_argument("--back", default=None, help="multi-view BACK image")
+    ap.add_argument("--left", default=None, help="multi-view LEFT image")
+    ap.add_argument("--right", default=None, help="multi-view RIGHT image")
+    ap.add_argument("--octree", type=int, default=256, help="Hunyuan octree resolution (196/256/384)")
     args = ap.parse_args()
 
     token = os.environ.get("HF_TOKEN", "")
@@ -87,7 +92,38 @@ def main() -> None:
 
     print(f"Generating GLB from {image} via {args.space} ...")
     try:
-        if "stable-fast-3d" in args.space:
+        if "Hunyuan3D-2mini-Turbo" in args.space:
+            # generation_all: shape+texture in ONE @spaces.GPU(duration=60) call.
+            # inputs: [caption, image, mv_front, mv_back, mv_left, mv_right,
+            #          num_steps, cfg_scale, seed, octree, rembg, num_chunks, randomize]
+            # outputs: [white_file, textured_file, html, stats, seed]
+            try:
+                api = client.view_api(return_format="dict")
+                names = sorted(api.get("named_endpoints", {}).keys())
+                print("Endpoints:", names)
+                print(f"::notice title=Hunyuan endpoints::{','.join(names)}")
+            except Exception as e:  # noqa: BLE001
+                print(f"view_api failed (continuing): {type(e).__name__}: {e}")
+
+            def _mv(p):
+                return handle_file(p) if p else None
+
+            print("Hunyuan: generating textured GLB (60s GPU)...")
+            hun = client.predict(
+                "",                              # caption (image mode: empty)
+                handle_file(str(image)),         # image
+                _mv(args.front), _mv(args.back), _mv(args.left), _mv(args.right),
+                5,                               # num_steps (Turbo UI default)
+                5.0,                             # cfg_scale (UI default)
+                int(args.seed),                  # seed
+                int(args.octree),                # octree_resolution
+                True,                            # check_box_rembg
+                8000,                            # num_chunks (UI default)
+                False,                           # randomize_seed
+                api_name="/generation_all",
+            )
+            result = hun[1]  # textured GLB (index 0 = white mesh)
+        elif "stable-fast-3d" in args.space:
             # SF3D flow: /run_button with "Remove Background" first (opaque input),
             # then /run_button with "Run" using the processed state.
             try:
