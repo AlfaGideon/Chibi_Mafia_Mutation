@@ -84,7 +84,22 @@ def main() -> None:
         if "verbose" in params:
             kwargs["verbose"] = False
         print(f"gradio_client auth mode: {auth_mode}; Client params: {sorted(params)[:12]}")
-        client = Client(args.space, **kwargs)
+        # Retry: single-replica ZeroGPU Spaces may 500 on /gradio_api/info
+        # while restarting/waking. Connection failures cost no GPU quota.
+        client = None
+        last_err = None
+        for attempt in range(1, 7):
+            try:
+                client = Client(args.space, **kwargs)
+                break
+            except Exception as e:  # noqa: BLE001
+                last_err = e
+                print(f"Connect attempt {attempt} failed: {type(e).__name__}: {str(e)[:200]}")
+                print(f"::notice title=Connect retry::attempt {attempt} for {args.space}: {type(e).__name__}")
+                import time as _time
+                _time.sleep(30)
+        if client is None:
+            raise last_err
     except Exception as e:  # noqa: BLE001
         import traceback
         fail(f"connect failed: {type(e).__name__}: {e} | {traceback.format_exc()[-600:]}")
