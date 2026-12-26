@@ -216,6 +216,15 @@ def validate_file(path: Path, opts) -> list:
             # Vertices are duplicated at UV/normal seams, so weld by rounded
             # position, not by index, before counting shared edges.
             degenerate = 0
+            vol6 = 0.0
+            dot_sum = 0.0
+            dot_count = 0
+            nrm_pre = None
+            if "NORMAL" in attrs:
+                try:
+                    nrm_pre, _na = read_accessor(doc, bin_data, attrs["NORMAL"])
+                except Exception:
+                    nrm_pre = None
             edges = Counter() if opts.check_edges else None
             pos_keys = None
             if edges is not None:
@@ -232,10 +241,28 @@ def validate_file(path: Path, opts) -> list:
                 cx, cy, cz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
                 if cx * cx + cy * cy + cz * cz <= 1e-20:
                     degenerate += 1
+                vol6 += (ax * (pos[b * 3 + 1] * pos[c * 3 + 2] - pos[b * 3 + 2] * pos[c * 3 + 1])
+                         + ay * (pos[b * 3 + 2] * pos[c * 3] - pos[b * 3] * pos[c * 3 + 2])
+                         + az * (pos[b * 3] * pos[c * 3 + 1] - pos[b * 3 + 1] * pos[c * 3]))
+                if nrm_pre is not None:
+                    fl = (cx * cx + cy * cy + cz * cz) ** 0.5
+                    if fl > 0:
+                        dot_sum += (cx * (nrm_pre[a * 3] + nrm_pre[b * 3] + nrm_pre[c * 3])
+                                    + cy * (nrm_pre[a * 3 + 1] + nrm_pre[b * 3 + 1] + nrm_pre[c * 3 + 1])
+                                    + cz * (nrm_pre[a * 3 + 2] + nrm_pre[b * 3 + 2] + nrm_pre[c * 3 + 2])) / (3 * fl)
+                        dot_count += 1
                 if edges is not None:
                     ka, kb, kc = pos_keys[a], pos_keys[b], pos_keys[c]
                     for e in ((ka, kb), (kb, kc), (kc, ka)):
                         edges[e if e[0] < e[1] else (e[1], e[0])] += 1
+            if tris:
+                if vol6 / 6.0 < -1e-9:
+                    issues.append(Issue("error",
+                                        f"{where}: inverted winding (signed volume {vol6 / 6.0:.4f} < 0) - "
+                                        f"run fix_glb_orientation.py"))
+                if dot_count and dot_sum / dot_count < 0:
+                    issues.append(Issue("error",
+                                        f"{where}: vertex normals oppose face orientation (inside-out mesh)"))
             if degenerate:
                 frac = degenerate / max(tris, 1)
                 lvl = "error" if frac > 0.01 else "warning"

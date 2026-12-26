@@ -147,6 +147,7 @@ jobs:
         run: |
           python3 mafia-mutations-project/tools/fix_glb_orientation.py generated
           python3 mafia-mutations-project/tools/fix_glb_materials.py generated
+          python3 mafia-mutations-project/tools/paint_multiview.py generated || echo "::warning::multiview repaint failed, keeping baked texture"
           python3 mafia-mutations-project/tools/validate_models.py --no-upright generated
       - name: Commit GLBs to repo (raw masters)
         run: |

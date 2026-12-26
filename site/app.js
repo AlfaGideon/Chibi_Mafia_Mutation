@@ -43,6 +43,8 @@
     const viewer = document.createElement("model-viewer");
     viewer.setAttribute("camera-controls", "");
     viewer.setAttribute("auto-rotate", "");
+    viewer.setAttribute("autoplay", "");
+    viewer.setAttribute("animation-name", "idle");
     viewer.setAttribute("rotation-per-second", "24deg");
     viewer.setAttribute("alt", title + " — 3D-модель");
     viewer.textContent = "3D-модель не загрузилась (нужен интернет и WebGL).";

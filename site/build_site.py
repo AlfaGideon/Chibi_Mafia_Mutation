@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE_SRC = ROOT / "site"
 OUT = ROOT / "_site"
 MODELS_SRC = ROOT / "mafia-mutations-project" / "assets" / "models"
-MODELS3D_SRC = ROOT / "mafia-mutations-project" / "assets" / "models3d" / "raw"
+MODELS3D_RAW = ROOT / "mafia-mutations-project" / "assets" / "models3d" / "raw"
+MODELS3D_RIGGED = ROOT / "mafia-mutations-project" / "assets" / "models3d" / "rigged"
 DOCS_SRC = ROOT / "mafia-mutations-project" / "docs"
 
 VIEW_ORDER = ["front", "back", "left", "right"]
@@ -45,12 +46,15 @@ def main():
     if MODELS_SRC.exists():
         copy_tree(MODELS_SRC, OUT / "models")
 
-    # Generated GLB models (flip-card back side, <model-viewer>)
+    # Generated GLB models (flip-card back side, <model-viewer>).
+    # Prefer rigged copies: same geometry/texture + skeleton + idle/wave/walk
+    # animation clips, so the viewer can play a living idle on the card.
+    models3d_src = MODELS3D_RIGGED if list(MODELS3D_RIGGED.glob("*.glb")) else MODELS3D_RAW
     models3d_out = OUT / "models3d"
     models3d_out.mkdir(parents=True, exist_ok=True)
     glb_by_name = {}
-    if MODELS3D_SRC.exists():
-        for f in sorted(MODELS3D_SRC.glob("*.glb")):
+    if models3d_src.exists():
+        for f in sorted(models3d_src.glob("*.glb")):
             shutil.copy2(f, models3d_out / f.name)
             glb_by_name[f.stem] = vurl(f"models3d/{f.name}", f)
 
