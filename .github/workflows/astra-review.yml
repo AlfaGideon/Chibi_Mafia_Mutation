@@ -44,6 +44,11 @@ on:
         type: boolean
         default: true
         required: false
+      wish:
+        description: "Что поправить своими словами (необязательно, можно по-русски)"
+        type: string
+        default: ""
+        required: false
       apply_corrections:
         description: "Repaint + re-rig with the corrections and commit the result"
         type: boolean
@@ -112,6 +117,7 @@ jobs:
         if: ${{ inputs.mode == 'review' }}
         env:
           AUTO_PICK: ${{ inputs.auto_pick_model }}
+          WISH: ${{ inputs.wish }}
         run: |
           AUTO=""
           if [ "$AUTO_PICK" = "true" ]; then AUTO="--auto-pick-model"; fi
@@ -121,7 +127,7 @@ jobs:
             --sheet-dir astra_sheets \
             --model "${{ inputs.model }}" \
             --base-url "${{ inputs.base_url }}" \
-            --api-style "${{ inputs.api_style }}" 2>&1 | tee /tmp/astra.txt
+            --api-style "${{ inputs.api_style }}" --wish "$WISH" 2>&1 | tee /tmp/astra.txt
           { echo '## Vision review'; echo '```'; cat /tmp/astra.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ -f astra_report.json ]; then
             { echo '## Report'; echo '```json'; cat astra_report.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

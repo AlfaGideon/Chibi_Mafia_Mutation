@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI-проверка моделей — МАФИЯ: МУТАЦИИ</title>
+<meta name="description" content="Визуальный запуск AI-проверки перекраски 3D-моделей: выберите персонажей, напишите, что поправить своими словами, и нажмите одну кнопку.">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="astra.css">
+</head>
+<body>
+<header class="mini-hero">
+  <div class="wrap">
+    <p><a class="back-link" href="index.html">← На главную (галерея)</a></p>
+    <p class="kicker">Chibi Mafia Mutation · AI-проверка</p>
+    <h1>Проверка перекраски моделей</h1>
+    <p class="sub">Выберите персонажей, напишите своими словами, что поправить, и нажмите зелёную кнопку.
+      GitHub сам отрисует модельки, Astra посмотрит картинки и вернёт численные правки —
+      результат появится на странице запуска в GitHub (раздел Summary) и файлами-артефактами.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2><span class="num">1</span> Кого проверяем?</h2>
+    <p class="hint">Нажимайте на картинки персонажей. Можно выбрать несколько или всех сразу.</p>
+    <div class="row-btns">
+      <button type="button" id="selectAll" class="small-btn">Выбрать всех</button>
+      <button type="button" id="selectNone" class="small-btn">Сбросить</button>
+      <span id="selCount" class="muted-note"></span>
+    </div>
+    <div id="charChips" class="chips"><p class="loading">Загружаю персонажей…</p></div>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span> Какая модель смотрит?</h2>
+    <div class="radio-cards" id="modelCards">
+      <label class="radio-card">
+        <input type="radio" name="modelChoice" value="auto" checked>
+        <span class="rc-title">Авто · рекомендую</span>
+        <span class="rc-desc">сама подберёт лучшую зрячую модель с вашего ключа Лачуги</span>
+      </label>
+      <label class="radio-card">
+        <input type="radio" name="modelChoice" value="astra">
+        <span class="rc-title">GPT 6.3 Astra</span>
+        <span class="rc-desc">флагман с зрением, точнее всего меряет сдвиги</span>
+      </label>
+      <label class="radio-card">
+        <input type="radio" name="modelChoice" value="deepseek">
+        <span class="rc-title">DeepSeek Flash</span>
+        <span class="rc-desc">быстрая модель с зрением, дешевле тратит пакет</span>
+      </label>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span> Что нужно поправить?</h2>
+    <p class="hint">Необязательно. Пишите как есть, по-русски тоже поймёт: что не так с лицом, одеждой, деталью.</p>
+    <textarea id="wish" rows="4" maxlength="500"
+      placeholder="Например: глаза слишком низко и близко друг к другу; пластырь не на той щеке; звезду шерифа сдвинуть на грудь; на спине рисунок задом наперёд…"></textarea>
+    <label class="check-row">
+      <input type="checkbox" id="apply">
+      <span>Сразу применить правки к моделям и перерисовать их (иначе только посмотрит и напишет отчёт)</span>
+    </label>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span> Запуск</h2>
+    <p class="hint">Если ниже вставлен токен GitHub — кнопка запустит проверку прямо отсюда, в один тап.
+      Без токена кнопка откроет страницу запуска на GitHub и скопирует ваши параметры —
+      там останется нажать «Run workflow» и вставить текст в поля.</p>
+    <div class="launch-btns">
+      <button type="button" id="runBtn" class="primary-btn">▶ Запустить проверку</button>
+      <button type="button" id="copyBtn" class="secondary-btn">Скопировать параметры</button>
+      <a class="secondary-btn link-like" target="_blank" rel="noopener"
+         href="https://github.com/AlfaGideon/Chibi_Mafia_Mutation/actions/workflows/astra-review.yml">Страница запуска на GitHub ↗</a>
+    </div>
+    <div id="status" class="status" aria-live="polite"></div>
+
+    <details class="token-box">
+      <summary>Токен GitHub — только если хотите запускать одной кнопкой с этой страницы (необязательно)</summary>
+      <p>Токен хранится <strong>только в этом браузере вашего телефона</strong> и никуда больше не уходит, кроме GitHub.
+        Создаётся один раз: на github.com откройте <strong>Settings → Developer settings → Personal access tokens →
+        Fine-grained tokens → Generate new token</strong>. Укажите: Repository access — только
+        <code>AlfaGideon/Chibi_Mafia_Mutation</code>; Permissions → Actions → <strong>Read and write</strong>. Остальное не трогаем.
+        Скопируйте токен и вставьте сюда. Ключ от Лачуги сюда НЕ вставляется — он уже лежит в секретах репозитория.</p>
+      <div class="row-btns">
+        <input type="password" id="token" autocomplete="off" placeholder="github_pat_…">
+        <button type="button" id="saveToken" class="small-btn">Сохранить в этом браузере</button>
+        <button type="button" id="clearToken" class="small-btn">Удалить токен</button>
+      </div>
+      <p id="tokenState" class="muted-note"></p>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><a href="index.html">← Вернуться в галерею моделей</a></p>
+    <p>Ключ Лачуги хранится только в секретах репозитория GitHub (Settings → Secrets and variables → Actions). Эта страница его никогда не видит.</p>
+  </div>
+</footer>
+<script src="astra.js"></script>
+</body>
+</html>
