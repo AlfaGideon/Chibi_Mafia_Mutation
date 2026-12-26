@@ -167,34 +167,82 @@ Reply with ONLY a JSON object (no markdown, no commentary):
  "quality": 0-100, "summary": "one sentence"}"""
 
 
-def call_model(sheet: Image.Image, model: str, effort: str, base_url: str, api_key: str) -> dict:
-    buf = io.BytesIO()
-    sheet.save(buf, format="JPEG", quality=88)
-    data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
-    payload = {
-        "model": model,
-        "reasoning": {"effort": effort},
-        "input": [{"role": "user", "content": [
-            {"type": "input_text", "text": PROMPT},
-            {"type": "input_image", "image_url": data_url},
-        ]}],
-    }
-    req = urllib.request.Request(
-        base_url.rstrip("/") + "/responses",
-        data=json.dumps(payload).encode(),
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=600) as resp:
-        result = json.loads(resp.read().decode())
+def _text_from_responses(result):
     text = ""
     for item in result.get("output", []):
         for content in item.get("content", []):
             if content.get("type") == "output_text":
                 text += content.get("text", "")
+    return text
+
+
+def _text_from_chat(result):
+    choices = result.get("choices") or []
+    if not choices:
+        return ""
+    content = (choices[0].get("message") or {}).get("content", "")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):  # parts: [{type: text, text: ...}]
+        return "".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return ""
+
+
+def call_model(sheet, model, effort, base_url, api_key, api_style="chat", order_id=""):
+    """One vision call. api_style='chat' = OpenAI-compatible /chat/completions
+    (what aggregators like Lachuga expose); 'responses' = /responses."""
+    buf = io.BytesIO()
+    sheet.save(buf, format="JPEG", quality=88)
+    data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    if order_id:  # some Lachuga cabinets require X-Lachuga-Order from the /me instruction
+        headers["X-Lachuga-Order"] = order_id
+    if api_style == "responses":
+        payload = {
+            "model": model,
+            "reasoning": {"effort": effort},
+            "input": [{"role": "user", "content": [
+                {"type": "input_text", "text": PROMPT},
+                {"type": "input_image", "image_url": data_url},
+            ]}],
+        }
+        url = base_url.rstrip("/") + "/responses"
+        parser = _text_from_responses
+    else:
+        payload = {
+            "model": model,
+            "messages": [{"role": "user", "content": [
+                {"type": "text", "text": PROMPT},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ]}],
+        }
+        url = base_url.rstrip("/") + "/chat/completions"
+        parser = _text_from_chat
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(),
+                                 headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=600) as resp:
+        result = json.loads(resp.read().decode())
+    text = parser(result)
     if not text:
         raise RuntimeError(f"empty model output: {json.dumps(result)[:500]}")
     return json.loads(text[text.index("{"): text.rindex("}") + 1])
+
+
+def list_models(base_url, api_key, order_id=""):
+    """GET {base}/models -> model ids available to this key (free check)."""
+    headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json"}
+    if order_id:
+        headers["X-Lachuga-Order"] = order_id
+    req = urllib.request.Request(base_url.rstrip("/") + "/models",
+                                 headers=headers, method="GET")
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        result = json.loads(resp.read().decode())
+    ids = []
+    for row in result.get("data", []) or []:
+        mid = row if isinstance(row, str) else (row or {}).get("id")
+        if mid and mid not in ids:
+            ids.append(mid)
+    return ids
 
 
 def sanitize(raw: dict):
@@ -229,7 +277,7 @@ def sanitize(raw: dict):
 # ---------------------------------------------------------------------- main
 def main() -> int:
     ap = argparse.ArgumentParser(description="AI vision review of multiview-repainted textures.")
-    ap.add_argument("paths", nargs="+", help="GLB files (slug must match refs dir)")
+    ap.add_argument("paths", nargs="*", help="GLB files (slug must match refs dir)")
     ap.add_argument("--refs-root", default=str(PROJECT / "assets" / "models" / "characters"))
     ap.add_argument("--out-json", default="astra_corrections.json",
                     help="corrections JSON consumed by paint_multiview.py --corrections")
@@ -237,17 +285,37 @@ def main() -> int:
     ap.add_argument("--sheet-dir", default="astra_sheets")
     ap.add_argument("--model", default=os.environ.get("ASTRA_MODEL", "gpt-6.3-astra"))
     ap.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
-    ap.add_argument("--base-url", default=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"))
+    ap.add_argument("--base-url", default=(os.environ.get("LLM_BASE_URL")
+                    or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1"),
+                    help="OpenAI-compatible base (Lachuga: https://lachuga.shop/api/llm/v1)")
+    ap.add_argument("--api-style", default=os.environ.get("LLM_API_STYLE", "chat"),
+                    choices=["chat", "responses"],
+                    help="chat=/chat/completions (aggregators), responses=/responses")
+    ap.add_argument("--list-models", action="store_true",
+                    help="print model ids available to the key (GET /models), then exit")
     ap.add_argument("--contact-only", action="store_true",
                     help="only render contact sheets (no API call / no key needed)")
     args = ap.parse_args()
 
-    api_key = os.environ.get("OPENAI_API_KEY", "")
+    api_key = (os.environ.get("LLM_API_KEY") or os.environ.get("LACHUGA_API_KEY")
+               or os.environ.get("OPENAI_API_KEY", ""))
+    order_id = os.environ.get("LLM_ORDER_ID") or os.environ.get("LACHUGA_ORDER_ID", "")
     if not args.contact_only and not api_key:
-        print("ERROR: OPENAI_API_KEY is not set. In GitHub Actions add it as a repo "
-              "secret (Settings -> Secrets and variables -> Actions); locally export it. "
+        print("ERROR: no API key in env (LLM_API_KEY / LACHUGA_API_KEY / OPENAI_API_KEY). "
+              "In GitHub Actions add the repo secret LACHUGA_API_KEY "
+              "(Settings -> Secrets and variables -> Actions); locally export it. "
               "Never paste the key into chat or code.", file=sys.stderr)
         return 2
+    if args.list_models:
+        try:
+            ids = list_models(args.base_url, api_key, order_id)
+        except Exception as e:  # noqa: BLE001
+            print(f"ERROR listing models from {args.base_url}: {e}", file=sys.stderr)
+            return 1
+        print(f"Models at {args.base_url}:")
+        for mid in ids:
+            print(f"  {mid}")
+        return 0
 
     files = []
     for p in args.paths:
@@ -275,7 +343,8 @@ def main() -> int:
         if args.contact_only:
             continue
         try:
-            raw = call_model(sheet, args.model, args.effort, args.base_url, api_key)
+            raw = call_model(sheet, args.model, args.effort, args.base_url, api_key,
+                             args.api_style, order_id)
             corrections, entry = sanitize(raw)
         except (urllib.error.URLError, urllib.error.HTTPError) as e:
             print(f"- {f.name}: API ERROR {e}")

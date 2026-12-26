@@ -1,28 +1,48 @@
 name: Astra texture review (AI vision check of the repaint)
 
 # Manual-only workflow: renders each model from the 4 reference viewpoints,
-# sends reference|render contact sheets to a vision model (default
-# gpt-6.3-astra via the OpenAI Responses API), and stores numeric sampling
-# corrections (dx/dy/scale per view) that paint_multiview.py can apply.
-# The API key lives ONLY in the repo secret OPENAI_API_KEY - never in code.
+# sends reference|render contact sheets to a vision model through an
+# OpenAI-compatible gateway (default: Lachuga, https://lachuga.shop/api/llm/v1),
+# and stores numeric sampling corrections (dx/dy/scale per view) that
+# paint_multiview.py can apply.
+# Keys live ONLY in repo secrets: LACHUGA_API_KEY (required) and optionally
+# LACHUGA_ORDER_ID (the X-Lachuga-Order value from the Lachuga /me instruction,
+# if your cabinet requires it). Never put them in code or chat.
 
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "review = vision check of models; list_models = just print model ids available on the key"
+        type: choice
+        options: [review, list_models]
+        default: review
+        required: true
       slugs:
-        description: "Comma/space separated character slugs (e.g. civilian, sheriff) or 'all'"
+        description: "Comma/space separated character slugs (e.g. civilian, sheriff) or 'all' (review mode)"
         type: string
         default: "civilian"
         required: true
+      model:
+        description: "Vision model id on the key (e.g. gpt-6.3-astra, deepseek-v4-flash)"
+        type: string
+        default: "gpt-6.3-astra"
+        required: false
+      base_url:
+        description: "OpenAI-compatible base URL"
+        type: string
+        default: "https://lachuga.shop/api/llm/v1"
+        required: false
+      api_style:
+        description: "chat = /chat/completions (Lachuga), responses = /responses (OpenAI)"
+        type: choice
+        options: [chat, responses]
+        default: chat
+        required: false
       apply_corrections:
         description: "Repaint + re-rig with the corrections and commit the result"
         type: boolean
         default: false
-        required: false
-      model:
-        description: "Vision model id"
-        type: string
-        default: "gpt-6.3-astra"
         required: false
 
 permissions:
@@ -32,6 +52,9 @@ jobs:
   review:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      LLM_API_KEY: ${{ secrets.LACHUGA_API_KEY }}
+      LACHUGA_ORDER_ID: ${{ secrets.LACHUGA_ORDER_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,15 +63,20 @@ jobs:
       - name: Install numpy + Pillow
         run: pip install "numpy==1.26.4" "Pillow==10.1.0"
       - name: Check API key is configured
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
-          if [ -z "$OPENAI_API_KEY" ]; then
-            echo "::error::OPENAI_API_KEY secret is not set. Add it under Settings -> Secrets and variables -> Actions (never paste it into code or chat)."
+          if [ -z "$LLM_API_KEY" ]; then
+            echo "::error::LACHUGA_API_KEY secret is not set. Add it under Settings -> Secrets and variables -> Actions (never paste it into code or chat)."
             exit 1
           fi
           echo "API key present."
+      - name: List models available on the key
+        if: ${{ inputs.mode == 'list_models' }}
+        run: |
+          python3 mafia-mutations-project/tools/astra_review.py \
+            --list-models --base-url "${{ inputs.base_url }}" 2>&1 | tee /tmp/models.txt
+          { echo '## Models on the key'; echo '```'; cat /tmp/models.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Build model list
+        if: ${{ inputs.mode == 'review' }}
         id: models
         run: |
           RAW=mafia-mutations-project/assets/models3d/raw
@@ -68,21 +96,22 @@ jobs:
           fi
           echo "files=$FILES" >> "$GITHUB_OUTPUT"
           echo "Models: $FILES"
-      - name: Astra review (render sheets + vision API)
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ASTRA_MODEL: ${{ inputs.model }}
+      - name: Vision review (render sheets + API)
+        if: ${{ inputs.mode == 'review' }}
         run: |
           python3 mafia-mutations-project/tools/astra_review.py ${{ steps.models.outputs.files }} \
             --out-json mafia-mutations-project/astra_corrections.json \
             --report-json astra_report.json \
             --sheet-dir astra_sheets \
-            --model "${{ inputs.model }}" 2>&1 | tee /tmp/astra.txt
-          { echo '## Astra review'; echo '```'; cat /tmp/astra.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            --model "${{ inputs.model }}" \
+            --base-url "${{ inputs.base_url }}" \
+            --api-style "${{ inputs.api_style }}" 2>&1 | tee /tmp/astra.txt
+          { echo '## Vision review'; echo '```'; cat /tmp/astra.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ -f astra_report.json ]; then
             { echo '## Report'; echo '```json'; cat astra_report.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Upload sheets + corrections
+        if: ${{ inputs.mode == 'review' }}
         uses: actions/upload-artifact@v4
         with:
           name: astra-review-${{ github.run_id }}
@@ -92,18 +121,18 @@ jobs:
             mafia-mutations-project/astra_corrections.json
           if-no-files-found: warn
       - name: Apply corrections (repaint + re-rig)
-        if: ${{ inputs.apply_corrections }}
+        if: ${{ inputs.mode == 'review' && inputs.apply_corrections }}
         run: |
           python3 mafia-mutations-project/tools/paint_multiview.py ${{ steps.models.outputs.files }} \
             --corrections mafia-mutations-project/astra_corrections.json
           python3 mafia-mutations-project/tools/auto_rig.py ${{ steps.models.outputs.files }}
       - name: Validate
-        if: ${{ inputs.apply_corrections }}
+        if: ${{ inputs.mode == 'review' && inputs.apply_corrections }}
         run: |
           python3 mafia-mutations-project/tools/validate_models.py --require-texture mafia-mutations-project/assets/models3d/raw
           python3 mafia-mutations-project/tools/validate_models.py --require-skin --require-texture mafia-mutations-project/assets/models3d/rigged
       - name: Commit applied corrections
-        if: ${{ inputs.apply_corrections }}
+        if: ${{ inputs.mode == 'review' && inputs.apply_corrections }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
