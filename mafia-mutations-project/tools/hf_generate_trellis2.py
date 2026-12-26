@@ -42,7 +42,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--image", required=True, help="input PNG/JPG reference")
     ap.add_argument("--output", required=True, help="output .glb path")
-    ap.add_argument("--space", default="microsoft/TRELLIS.2")
+    ap.add_argument("--space", default="trellis-community/TRELLIS")
     ap.add_argument("--resolution", default="1024", choices=["512", "1024", "1536"])
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--decimation-target", type=int, default=300000)
