@@ -100,11 +100,13 @@ jobs:
           if [ "$BAKE" = "true" ]; then BAKE_FLAGS="--bake-texture --texture-resolution 2048"; fi
           echo "::notice title=TripoSR bake::bake=$BAKE flags=$BAKE_FLAGS"
           set +e
-          time python3 run.py "${IMGS[@]}" \
-            --device cpu --mc-resolution "$MC_RES" \
-            --model-save-format obj \
-            $BAKE_FLAGS \
-            --output-dir "$RUNNER_TEMP/out" > /tmp/triposr.log 2>&1
+          RUN_CMD=(python3 run.py "${IMGS[@]}" --device cpu --mc-resolution "$MC_RES" --model-save-format obj $BAKE_FLAGS --output-dir "$RUNNER_TEMP/out")
+          if [ "$BAKE" = "true" ]; then
+            { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb; } > /tmp/apt.log 2>&1 \
+              || echo "::warning title=xvfb install::apt failed, bake may fail"
+            RUN_CMD=(xvfb-run -a -s "-screen 0 1024x768x24" python3 run.py "${IMGS[@]}" --device cpu --mc-resolution "$MC_RES" --model-save-format obj $BAKE_FLAGS --output-dir "$RUNNER_TEMP/out")
+          fi
+          time "${RUN_CMD[@]}" > /tmp/triposr.log 2>&1
           CODE=$?
           set -e
           tail -30 /tmp/triposr.log
