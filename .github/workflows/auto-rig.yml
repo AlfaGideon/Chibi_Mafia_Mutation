@@ -33,7 +33,12 @@ jobs:
         run: |
           python3 mafia-mutations-project/tools/fix_glb_orientation.py mafia-mutations-project/assets/models3d/raw
           python3 mafia-mutations-project/tools/fix_glb_materials.py mafia-mutations-project/assets/models3d/raw
-          python3 mafia-mutations-project/tools/paint_multiview.py mafia-mutations-project/assets/models3d/raw || echo "::warning::multiview repaint failed, keeping previous texture"
+          CORR=mafia-mutations-project/astra_corrections.json
+          if [ -f "$CORR" ]; then
+            python3 mafia-mutations-project/tools/paint_multiview.py mafia-mutations-project/assets/models3d/raw --corrections "$CORR" || echo "::warning::multiview repaint with Astra corrections failed, keeping previous texture"
+          else
+            python3 mafia-mutations-project/tools/paint_multiview.py mafia-mutations-project/assets/models3d/raw || echo "::warning::multiview repaint failed, keeping previous texture"
+          fi
       - name: Auto-rig (17-joint chibi skeleton, pose-tested)
         run: |
           TARGET="${{ inputs.target }}"
