@@ -32,6 +32,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -230,7 +231,8 @@ def call_model(sheet, model, effort, base_url, api_key, api_style="chat", order_
     text = parser(result)
     if not text:
         raise RuntimeError(f"empty model output: {json.dumps(result)[:500]}")
-    return json.loads(text[text.index("{"): text.rindex("}") + 1])
+    usage = result.get("usage") or {}
+    return json.loads(text[text.index("{"): text.rindex("}") + 1]), usage
 
 
 def list_models(base_url, api_key, order_id=""):
@@ -375,20 +377,25 @@ def main() -> int:
     sheet_dir = Path(args.sheet_dir)
     sheet_dir.mkdir(parents=True, exist_ok=True)
     all_corrections, report = {}, {}
-    for f in files:
+    total = len(files)
+    for idx, f in enumerate(files, 1):
         refs = Path(args.refs_root) / f.stem
         if not (refs / "front.png").exists():
             print(f"- {f.name}: SKIP (no refs {refs})")
             continue
+        print(f"[{idx}/{total}] {f.name}: rendering contact sheet...", flush=True)
         sheet = contact_sheet(f, refs)
         sheet_path = sheet_dir / f"{f.stem}_contact.jpg"
         sheet.save(sheet_path, format="JPEG", quality=88)
         print(f"- {f.name}: sheet -> {sheet_path}")
         if args.contact_only:
             continue
+        print(f"[{idx}/{total}] {f.name}: asking {args.model} — one API call, "
+              f"usually 20-90s (log is alive, not stuck)...", flush=True)
+        t0 = time.time()
         try:
-            raw = call_model(sheet, args.model, args.effort, args.base_url, api_key,
-                             args.api_style, order_id, args.wish)
+            raw, usage = call_model(sheet, args.model, args.effort, args.base_url, api_key,
+                                    args.api_style, order_id, args.wish)
             corrections, entry = sanitize(raw)
         except (urllib.error.URLError, urllib.error.HTTPError) as e:
             print(f"- {f.name}: API ERROR {e}")
@@ -399,7 +406,11 @@ def main() -> int:
         if corrections:
             all_corrections[f.stem] = corrections
         report[f.stem] = entry
-        print(f"  quality={entry['quality']} corrections={json.dumps(corrections)}")
+        elapsed = time.time() - t0
+        print(f"[{idx}/{total}] {f.name}: done in {elapsed:.0f}s, "
+              f"tokens in={usage.get('prompt_tokens', '?')} out={usage.get('completion_tokens', '?')} "
+              f"total={usage.get('total_tokens', '?')}, quality={entry['quality']}", flush=True)
+        print(f"  corrections={json.dumps(corrections)}", flush=True)
 
     if not args.contact_only:
         Path(args.out_json).write_text(json.dumps(all_corrections, indent=2, ensure_ascii=False))

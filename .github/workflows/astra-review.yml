@@ -58,6 +58,12 @@ on:
 permissions:
   contents: write
 
+# One review at a time: a second launch cancels the previous one instead of
+# both burning tokens in parallel (the in-flight call may still bill).
+concurrency:
+  group: astra-review
+  cancel-in-progress: true
+
 jobs:
   review:
     runs-on: ubuntu-latest
@@ -121,7 +127,7 @@ jobs:
         run: |
           AUTO=""
           if [ "$AUTO_PICK" = "true" ]; then AUTO="--auto-pick-model"; fi
-          python3 mafia-mutations-project/tools/astra_review.py ${{ steps.models.outputs.files }} $AUTO \
+          python3 -u mafia-mutations-project/tools/astra_review.py ${{ steps.models.outputs.files }} $AUTO \
             --out-json mafia-mutations-project/astra_corrections.json \
             --report-json astra_report.json \
             --sheet-dir astra_sheets \
