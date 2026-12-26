@@ -1,0 +1,43 @@
+/* AI-проверка моделей (astra.html) — поверх styles.css */
+.mini-hero{background:radial-gradient(900px 400px at 50% -10%,#27423D,var(--bg));border-bottom:2px solid var(--line);padding:26px 0 30px}
+.mini-hero h1{font-size:clamp(26px,6vw,44px);margin:6px 0 10px}
+.back-link{color:var(--accent);text-decoration:none;font-weight:700}
+.back-link:hover{text-decoration:underline}
+h2 .num{display:inline-block;background:var(--line);color:#06231A;font-weight:800;width:28px;height:28px;line-height:28px;border-radius:50%;text-align:center;font-size:16px;margin-right:8px;vertical-align:2px}
+.muted-note{color:var(--muted);font-size:14px}
+.row-btns{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px}
+.small-btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:10px 16px;font-size:15px;cursor:pointer;min-height:44px}
+.small-btn:active{transform:scale(.98)}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px}
+.chip{position:relative;background:var(--panel);border:3px solid transparent;border-radius:16px;padding:8px;cursor:pointer;text-align:center;color:var(--text);font:inherit}
+.chip img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;display:block;background:#23282B}
+.chip .chip-name{display:block;margin-top:6px;font-size:14px;font-weight:700}
+.chip.selected{border-color:var(--accent)}
+.chip.selected::after{content:"✓";position:absolute;top:6px;right:6px;background:var(--accent);color:#06231A;font-weight:900;width:26px;height:26px;line-height:26px;border-radius:50%}
+.radio-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.radio-card{display:flex;flex-direction:column;gap:4px;background:var(--panel);border:2px solid #35514B;border-radius:16px;padding:16px;cursor:pointer;min-height:64px}
+.radio-card input{accent-color:var(--accent);width:22px;height:22px;margin:0 0 4px}
+.radio-card:has(input:checked){border-color:var(--accent);background:var(--panel2)}
+.rc-title{font-weight:800;font-size:17px}
+.rc-desc{color:var(--muted);font-size:14px}
+textarea#wish{width:100%;background:var(--panel);color:var(--text);border:2px solid #35514B;border-radius:14px;padding:14px;font:inherit;font-size:16px;resize:vertical}
+textarea#wish:focus{border-color:var(--accent);outline:none}
+.check-row{display:flex;gap:12px;align-items:flex-start;background:var(--panel);border:1px solid #35514B;border-radius:14px;padding:14px;margin-top:12px;cursor:pointer;font-size:15px}
+.check-row input{accent-color:var(--accent);width:24px;height:24px;flex:none;margin-top:1px}
+.launch-btns{display:flex;flex-direction:column;gap:12px}
+.primary-btn{background:var(--accent);color:#06231A;border:none;border-radius:16px;padding:18px;font-size:20px;font-weight:900;cursor:pointer;min-height:60px;width:100%}
+.primary-btn:active{transform:scale(.99)}
+.primary-btn:disabled{opacity:.6}
+.secondary-btn{background:var(--panel2);color:var(--text);border:2px solid var(--line);border-radius:14px;padding:14px;font-size:16px;font-weight:700;cursor:pointer;text-decoration:none;text-align:center;min-height:52px}
+.link-like{display:flex;align-items:center;justify-content:center}
+.status{margin-top:14px;font-size:15px;border-radius:14px;padding:0 14px;max-height:0;overflow:hidden;transition:max-height .2s}
+.status.show{max-height:400px;padding:14px}
+.status.ok{background:#12352A;border:1px solid var(--accent)}
+.status.err{background:#3A1E1E;border:1px solid #E06C6C}
+.status.info{background:var(--panel2);border:1px solid var(--line)}
+.status a{color:var(--accent)}
+.token-box{margin-top:22px;background:var(--panel);border:1px solid #35514B;border-radius:14px;padding:14px}
+.token-box summary{cursor:pointer;font-weight:700}
+.token-box input[type=password]{flex:1;min-width:200px;background:var(--bg);color:var(--text);border:2px solid #35514B;border-radius:10px;padding:12px;font-size:16px}
+.token-box p{color:var(--muted);font-size:14px}
+@media (max-width:560px){ .chips{grid-template-columns:repeat(auto-fill,minmax(88px,1fr))} }

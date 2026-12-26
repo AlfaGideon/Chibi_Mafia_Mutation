@@ -40,7 +40,7 @@ def main():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
 
-    for name in ("index.html", "styles.css", "app.js"):
+    for name in ("index.html", "styles.css", "app.js", "astra.html", "astra.js", "astra.css"):
         shutil.copy2(SITE_SRC / name, OUT / name)
 
     if MODELS_SRC.exists():

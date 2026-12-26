@@ -189,9 +189,13 @@ def _text_from_chat(result):
     return ""
 
 
-def call_model(sheet, model, effort, base_url, api_key, api_style="chat", order_id=""):
+def call_model(sheet, model, effort, base_url, api_key, api_style="chat", order_id="", extra_prompt=""):
     """One vision call. api_style='chat' = OpenAI-compatible /chat/completions
     (what aggregators like Lachuga expose); 'responses' = /responses."""
+    prompt = PROMPT
+    if extra_prompt and extra_prompt.strip():
+        prompt += ("\n\nAdditional request from the user (may be in Russian; "
+                   "follow it within the JSON-only format):\n" + extra_prompt.strip())
     buf = io.BytesIO()
     sheet.save(buf, format="JPEG", quality=88)
     data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
@@ -203,7 +207,7 @@ def call_model(sheet, model, effort, base_url, api_key, api_style="chat", order_
             "model": model,
             "reasoning": {"effort": effort},
             "input": [{"role": "user", "content": [
-                {"type": "input_text", "text": PROMPT},
+                {"type": "input_text", "text": prompt},
                 {"type": "input_image", "image_url": data_url},
             ]}],
         }
@@ -213,7 +217,7 @@ def call_model(sheet, model, effort, base_url, api_key, api_style="chat", order_
         payload = {
             "model": model,
             "messages": [{"role": "user", "content": [
-                {"type": "text", "text": PROMPT},
+                {"type": "text", "text": prompt},
                 {"type": "image_url", "image_url": {"url": data_url}},
             ]}],
         }
@@ -305,6 +309,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="AI vision review of multiview-repainted textures.")
     ap.add_argument("paths", nargs="*", help="GLB files (slug must match refs dir)")
     ap.add_argument("--refs-root", default=str(PROJECT / "assets" / "models" / "characters"))
+    ap.add_argument("--wish", default="",
+                    help="free-text user request appended to the model prompt (any language)")
     ap.add_argument("--out-json", default="astra_corrections.json",
                     help="corrections JSON consumed by paint_multiview.py --corrections")
     ap.add_argument("--report-json", default="astra_report.json")
@@ -382,7 +388,7 @@ def main() -> int:
             continue
         try:
             raw = call_model(sheet, args.model, args.effort, args.base_url, api_key,
-                             args.api_style, order_id)
+                             args.api_style, order_id, args.wish)
             corrections, entry = sanitize(raw)
         except (urllib.error.URLError, urllib.error.HTTPError) as e:
             print(f"- {f.name}: API ERROR {e}")
