@@ -213,7 +213,7 @@
             btn.textContent = `Уже запущено… ${left}с (не нажимайте снова)`;
           }
         }, 1000);
-        setStatus(`Проверка запущена! 🎉 Откройте <a href="${ACTIONS_PAGE}" target="_blank" rel="noopener">вкладку Actions</a> — сейчас там работает запуск «Astra texture review». Когда он закончится (обычно 1–3 минуты), откройте его: вверху, в разделе <strong>Summary</strong>, будет отчёт, а картинки-листы и JSON — в файлах артефактов внизу страницы запуска.`, "ok");
+        setStatus(`Проверка запущена! 🎉 Откройте <a href="${ACTIONS_PAGE}" target="_blank" rel="noopener">вкладку Actions</a> — сейчас там работает запуск «Astra texture review». Когда он закончится (обычно 1–3 минуты), откройте его: вверху, в разделе <strong>Summary</strong>, будет отчёт, а картинки-листы, JSON и сами .glb модельки — в файлах артефактов внизу страницы запуска.`, "ok");
       } else {
         let msg = "";
         try { msg = (await resp.json()).message || ""; } catch (e) { /* ignore */ }

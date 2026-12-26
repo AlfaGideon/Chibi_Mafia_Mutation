@@ -154,6 +154,23 @@ jobs:
           python3 mafia-mutations-project/tools/paint_multiview.py ${{ steps.models.outputs.files }} \
             --corrections mafia-mutations-project/astra_corrections.json
           python3 mafia-mutations-project/tools/auto_rig.py ${{ steps.models.outputs.files }}
+      - name: Copy selected models for download
+        if: ${{ inputs.mode == 'review' }}
+        run: |
+          mkdir -p astra_models_out
+          for f in ${{ steps.models.outputs.files }}; do
+            cp "$f" "astra_models_out/raw-$(basename "$f")"
+            r=$(echo "$f" | sed 's|/raw/|/rigged/|')
+            if [ -f "$r" ]; then cp "$r" "astra_models_out/rigged-$(basename "$r")"; fi
+          done
+          ls -la astra_models_out
+      - name: Upload models (downloadable from the run page)
+        if: ${{ inputs.mode == 'review' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: models-${{ github.run_id }}
+          path: astra_models_out/
+          if-no-files-found: error
       - name: Validate
         if: ${{ inputs.mode == 'review' && inputs.apply_corrections }}
         run: |

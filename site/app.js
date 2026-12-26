@@ -88,7 +88,8 @@
       <h3>${title}</h3>
       <p class="note">slug: <code>${ch.slug}</code> · ${Object.keys(views).length} вида${ch.model ? " · есть 3D" : ""}</p>
       <div class="views">${viewsHtml}</div>
-      ${ch.model ? '<button type="button" class="flip-btn" data-flip>🔄 Показать 3D-модель</button>' : ""}`;
+      ${ch.model ? '<button type="button" class="flip-btn" data-flip>🔄 Показать 3D-модель</button>' : ""}
+      ${ch.model ? `<p class="dl-row"><a class="dl-btn" href="${ch.model}" download="${ch.slug}.glb">⬇ Скачать 3D-модель (.glb)</a></p>` : ""}`;
     charGrid.appendChild(card);
     if (ch.model) addFlipBack(card, wrapFlip(card), ch.model, title);
   }
