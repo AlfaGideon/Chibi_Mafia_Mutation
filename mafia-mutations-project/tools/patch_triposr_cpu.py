@@ -6,6 +6,11 @@ torchmcubes returns verts in reverse axis order, hence the [..., [2, 1, 0]]
 swap in isosurface.py. scikit-image returns verts in array-axis order, i.e.
 already (x, y, z), so we drop the swap. This avoids compiling the torchmcubes
 C++ extension, which is fragile on CPU-only runners.
+
+NOTE on axes: TripoSR's volume is (front, lateral, up) - its GLBs come out
+Z-up with the face toward +X, while glTF/Godot expect Y-up (face +Z). The
+generation workflow runs tools/fix_glb_orientation.py on the exported GLBs
+to rotate them upright; validated by tools/validate_models.py.
 """
 import sys
 from pathlib import Path
