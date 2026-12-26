@@ -24,6 +24,7 @@ on:
     branches: [arena/a3c0ab98-chibi-mafia-mutation]
     paths:
       - ".github/workflows/triposr-cpu.yml"
+      - "mafia-mutations-project/tools/patch_triposr_cpu.py"
 
 permissions:
   contents: read
@@ -42,32 +43,51 @@ jobs:
           pip install -q --upgrade pip
           pip install -q torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cpu
           pip install -q "numpy==1.26.4" "Pillow==10.1.0" "einops==0.7.0" "omegaconf==2.3.0" \
-            "transformers==4.35.0" "trimesh==4.0.5" "xatlas==0.0.9" "moderngl==5.10.0" \
-            rembg huggingface-hub imageio ninja safetensors
-          echo "::notice title=Install::building torchmcubes CPU extension"
-          pip install -q --no-build-isolation "git+https://github.com/tatsy/torchmcubes.git"
-          python3 -c "import torch, torchmcubes, xatlas, rembg, transformers; print('torch', torch.__version__, 'cuda:', torch.cuda.is_available())"
+            "transformers==4.35.0" "huggingface-hub==0.20.3" "tokenizers==0.15.0" \
+            "trimesh==4.0.5" "xatlas==0.0.9" "moderngl==5.10.0" "scikit-image==0.22.0" \
+            rembg imageio safetensors
+          python3 -c "import torch, skimage.measure, xatlas, rembg, transformers; print('torch', torch.__version__, 'cuda:', torch.cuda.is_available())"
       - name: Clone TripoSR
         run: |
           git clone --depth 1 https://github.com/VAST-AI-Research/TripoSR "$RUNNER_TEMP/TripoSR"
           echo "TripoSR commit: $(git -C "$RUNNER_TEMP/TripoSR" rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
-      - name: Generate GLB on CPU (TripoSR)
+      - name: Patch TripoSR to scikit-image marching cubes (CPU)
+        run: python3 mafia-mutations-project/tools/patch_triposr_cpu.py "$RUNNER_TEMP/TripoSR/tsr/models/isosurface.py"
+      - name: Generate mesh on CPU (TripoSR)
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HUGGING_FACE_HUB_TOKEN: ${{ secrets.HF_TOKEN }}
           IMAGE_PATH: ${{ inputs.image_path || 'mafia-mutations-project/assets/models/items/revolver_34.png' }}
-          OUTPUT_NAME: ${{ inputs.output_name || 'revolver_triposr' }}
           MC_RES: ${{ inputs.mc_resolution || '256' }}
         run: |
           set -e
-          mkdir -p generated
           cd "$RUNNER_TEMP/TripoSR"
           time python3 run.py "$GITHUB_WORKSPACE/$IMAGE_PATH" \
             --device cpu --mc-resolution "$MC_RES" \
-            --model-save-format glb \
+            --model-save-format obj \
             --output-dir "$RUNNER_TEMP/out"
-          cp "$RUNNER_TEMP/out/0/mesh.glb" "$GITHUB_WORKSPACE/generated/${OUTPUT_NAME}.glb"
-          ls -lh "$GITHUB_WORKSPACE/generated/"
+          ls -lh "$RUNNER_TEMP/out/0/"
+      - name: Convert OBJ to GLB (fix winding)
+        env:
+          OUTPUT_NAME: ${{ inputs.output_name || 'revolver_triposr' }}
+        run: |
+          mkdir -p generated
+          python3 - <<'PYEOF'
+          import os
+          import trimesh
+
+          src = os.path.join(os.environ["RUNNER_TEMP"], "out", "0", "mesh.obj")
+          m = trimesh.load(src, process=True)
+          if isinstance(m, trimesh.Scene):
+              m = m.dump(concatenate=True)
+          print("loaded mesh: faces =", len(m.faces), "verts =", len(m.vertices))
+          if getattr(m, "is_watertight", False) and m.volume < 0:
+              m.faces = m.faces[:, ::-1]
+              print("flipped winding (negative signed volume)")
+          out = os.path.join("generated", os.environ["OUTPUT_NAME"] + ".glb")
+          m.export(out)
+          print("wrote", out)
+          PYEOF
+          ls -lh generated/
       - name: Report raw triangles
         run: |
           python3 mafia-mutations-project/tools/check_glb.py generated 2>&1 | tee /tmp/raw-check.txt
