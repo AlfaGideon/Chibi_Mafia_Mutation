@@ -2,7 +2,8 @@
 """Assemble the GitHub Pages site (_site/) from repo sources. Stdlib only.
 
 - copies site/index.html, styles.css, app.js
-- copies mafia-mutations-project/assets/models -> _site/models
+- copies mafia-mutations-project/assets/models -> _site/models (reference PNGs)
+- copies mafia-mutations-project/assets/models3d/raw/*.glb -> _site/models3d
 - copies key docs -> _site/docs
 - scans PNG references and writes _site/data.json for the gallery
 Run: python3 site/build_site.py
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE_SRC = ROOT / "site"
 OUT = ROOT / "_site"
 MODELS_SRC = ROOT / "mafia-mutations-project" / "assets" / "models"
+MODELS3D_SRC = ROOT / "mafia-mutations-project" / "assets" / "models3d" / "raw"
 DOCS_SRC = ROOT / "mafia-mutations-project" / "docs"
 
 VIEW_ORDER = ["front", "back", "left", "right"]
@@ -35,6 +37,15 @@ def main():
     if MODELS_SRC.exists():
         copy_tree(MODELS_SRC, OUT / "models")
 
+    # Generated GLB models (flip-card back side, <model-viewer>)
+    models3d_out = OUT / "models3d"
+    models3d_out.mkdir(parents=True, exist_ok=True)
+    glb_by_name = {}
+    if MODELS3D_SRC.exists():
+        for f in sorted(MODELS3D_SRC.glob("*.glb")):
+            shutil.copy2(f, models3d_out / f.name)
+            glb_by_name[f.stem] = f"models3d/{f.name}"
+
     docs_out = OUT / "docs"
     docs_out.mkdir(exist_ok=True)
     for name in ("MODELS_GODOT_RUST.md", "ROLES_EXPANSION.md"):
@@ -54,17 +65,24 @@ def main():
                     views[view] = f"models/characters/{slug_dir.name}/{view}.png"
                     char_png_total += 1
             if views:
-                characters.append({"slug": slug_dir.name, "views": views})
+                entry = {"slug": slug_dir.name, "views": views}
+                if slug_dir.name in glb_by_name:
+                    entry["model"] = glb_by_name[slug_dir.name]
+                characters.append(entry)
 
     items = []
     items_dir = OUT / "models" / "items"
     if items_dir.exists():
         for f in sorted(items_dir.glob("*.png")):
-            items.append({"name": f.stem, "file": f"models/items/{f.name}"})
+            entry = {"name": f.stem, "file": f"models/items/{f.name}"}
+            if f.stem in glb_by_name:
+                entry["model"] = glb_by_name[f.stem]
+            items.append(entry)
 
     data = {
         "characters_total_png": char_png_total,
         "items_total_png": len(items),
+        "models_total": len(glb_by_name),
         "characters": characters,
         "items": items,
     }
@@ -74,6 +92,7 @@ def main():
     print(f"Site assembled in {OUT}")
     print(f"Characters: {len(characters)} slugs, {char_png_total} PNG views")
     print(f"Items: {len(items)} PNG")
+    print(f"GLB models: {len(glb_by_name)}")
 
 
 if __name__ == "__main__":

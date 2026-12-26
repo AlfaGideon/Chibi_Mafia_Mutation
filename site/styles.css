@@ -44,3 +44,13 @@ footer{border-top:1px solid #2A3F3B;color:var(--muted);padding:22px 0 40px;font-
 .loading{color:var(--muted)}
 @media (max-width:560px){ .grid{grid-template-columns:1fr 1fr} .card h3{font-size:15px} }
 @media (max-width:380px){ .grid{grid-template-columns:1fr} }
+/* Flip cards: front = reference image, back = rotatable 3D model */
+.flip-card{perspective:1200px}
+.flip-inner{position:relative;transform-style:preserve-3d;transition:transform .65s cubic-bezier(.4,.1,.2,1)}
+.flip-card.flipped .flip-inner{transform:rotateY(180deg)}
+.face{backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.back-face{position:absolute;inset:0;transform:rotateY(180deg);display:flex;flex-direction:column;background:#23282B}
+.back-face model-viewer{flex:1;width:100%;min-height:200px;--poster-color:transparent;background:#23282B}
+.flip-btn{display:block;width:calc(100% - 28px);margin:0 14px 14px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#0E2A20;color:var(--accent);font-size:15px;font-weight:700;cursor:pointer}
+.back-face .flip-btn{margin-top:10px}
+.flip-btn:active{transform:scale(.98)}

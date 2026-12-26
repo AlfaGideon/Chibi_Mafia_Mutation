@@ -12,7 +12,7 @@
   <div class="wrap">
     <p class="kicker">Chibi Mafia Mutation · Godot 4 · Rust</p>
     <h1>МАФИЯ: МУТАЦИИ</h1>
-    <p class="sub">Референсы для 3D-моделей и конвейер генерации: картинки → GLB → оптимизация → игра.</p>
+    <p class="sub">Референсы для 3D-моделей и конвейер генерации: картинки → GLB → оптимизация → игра. Нажми «Показать 3D-модель» на карточке — она перевернётся, и модель можно будет крутить пальцем.</p>
     <div class="stats">
       <div class="stat"><span id="statChars">…</span><label>видов персонажей</label></div>
       <div class="stat"><span id="statItems">…</span><label>предметов</label></div>
@@ -26,7 +26,7 @@
     <h2>Как устроен конвейер</h2>
     <div class="steps">
       <article class="step"><span>1</span><h3>Референсы</h3><p>Персонажи в четырёх видах (front/back/left/right) и предметы отдельными картинками — лежат в <code>assets/models/</code>.</p></article>
-      <article class="step"><span>2</span><h3>Генерация GLB</h3><p>TRELLIS.2 / InstantMesh / TripoSR по картинкам smooth-стиля дают сырой high-poly меш (100k+ треугольников).</p></article>
+      <article class="step"><span>2</span><h3>Генерация GLB</h3><p>TripoSR на CPU прямо в GitHub Actions (без квот): картинка → сырой меш с вершинными цветами; TRELLIS / Hunyuan — для текстурных версий.</p></article>
       <article class="step"><span>3</span><h3>Actions</h3><p>GitHub Actions проверяет треугольники и сжимает модель (glTF-Transform, meshopt) — вручную запускается из вкладки Actions.</p></article>
       <article class="step"><span>4</span><h3>Godot + Rust</h3><p>Оптимизированный GLB импортируется в Godot 4, логика пишется на Rust (GDExtension, godot-rust).</p></article>
     </div>
@@ -34,7 +34,7 @@
 
   <section>
     <h2>Персонажи</h2>
-    <p class="hint">Нажми на вид, чтобы открыть картинку в полный размер. Слева — фронт, где видна «лица» роли.</p>
+    <p class="hint">Нажми на вид, чтобы открыть картинку в полный размер. Кнопка «🔄 Показать 3D-модель» переворачивает карточку: модель крутится пальцем, щипок — зум.</p>
     <div id="charGrid" class="grid"><p class="loading">Загружаю каталог…</p></div>
   </section>
 
@@ -58,6 +58,7 @@
     <p>Сайт собирается автоматически GitHub Actions из репозитория <code>AlfaGideon/Chibi_Mafia_Mutation</code>.</p>
   </div>
 </footer>
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
