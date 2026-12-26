@@ -74,3 +74,5 @@ jobs:
           except Exception as e:  # noqa: BLE001
               finish(False, f"network/error: {type(e).__name__} {str(e)[:200]}")
           PYEOF
+
+# rerun: after HF_TOKEN replacement
