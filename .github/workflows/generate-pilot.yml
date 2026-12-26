@@ -53,8 +53,8 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           IMAGE_PATH: ${{ inputs.image_path || 'mafia-mutations-project/assets/models/items/revolver.png' }}
           OUTPUT_NAME: ${{ inputs.output_name || 'revolver' }}
-          RESOLUTION: ${{ inputs.resolution || '1024' }}
-          DECIMATION: ${{ inputs.decimation_target || '300000' }}
+          RESOLUTION: ${{ inputs.resolution || '512' }}
+          DECIMATION: ${{ inputs.decimation_target || '100000' }}
         run: |
           python3 mafia-mutations-project/tools/hf_generate_trellis2.py \
             --image "$IMAGE_PATH" \
