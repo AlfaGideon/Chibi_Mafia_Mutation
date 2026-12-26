@@ -169,6 +169,7 @@
       return;
     }
     const btn = $("runBtn");
+    let launched = false;
     btn.disabled = true;
     setStatus("Запускаю проверку на GitHub…", "info");
     try {
@@ -196,6 +197,22 @@
           })
         });
       if (resp.status === 204) {
+        launched = true;
+        // Anti-double-tap lockout: a second launch would burn a second full
+        // set of model calls. Keep the button locked for 90s with countdown.
+        const origLabel = btn.textContent;
+        let left = 90;
+        btn.textContent = `Уже запущено… ${left}с (не нажимайте снова)`;
+        const timer = setInterval(() => {
+          left -= 1;
+          if (left <= 0) {
+            clearInterval(timer);
+            btn.disabled = false;
+            btn.textContent = origLabel;
+          } else {
+            btn.textContent = `Уже запущено… ${left}с (не нажимайте снова)`;
+          }
+        }, 1000);
         setStatus(`Проверка запущена! 🎉 Откройте <a href="${ACTIONS_PAGE}" target="_blank" rel="noopener">вкладку Actions</a> — сейчас там работает запуск «Astra texture review». Когда он закончится (обычно 1–3 минуты), откройте его: вверху, в разделе <strong>Summary</strong>, будет отчёт, а картинки-листы и JSON — в файлах артефактов внизу страницы запуска.`, "ok");
       } else {
         let msg = "";
@@ -203,9 +220,9 @@
         throw new Error(`HTTP ${resp.status} ${msg}`.trim());
       }
     } catch (e) {
-      setStatus(`Не получилось запустить напрямую (${e.message}). Частая причина — токен без права Actions: не хватает. Откройте <a href="${RUN_PAGE}" target="_blank" rel="noopener">страницу запуска на GitHub</a> и нажмите Run workflow там — параметры подставлены не будут, но поля можно заполнить по кнопке «Скопировать параметры».`, "err");
+      setStatus(`Не получилось запустить напрямую (${e.message}). Для запуска нужно право <strong>Actions: Read and write</strong> И доступ токена именно к этому репозиторию («Only select repositories» с этим репозиторием отмечен). Токен только с «Read-only» не чинится — создайте новый по ссылке в блоке токена ниже. Откройте <a href="${RUN_PAGE}" target="_blank" rel="noopener">страницу запуска на GitHub</a> и нажмите Run workflow там — параметры подставлены не будут, но поля можно заполнить по кнопке «Скопировать параметры».`, "err");
     } finally {
-      btn.disabled = false;
+      if (!launched) btn.disabled = false;
     }
   });
 })();
