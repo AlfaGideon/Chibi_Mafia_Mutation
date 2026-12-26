@@ -126,6 +126,84 @@ def bbox_of(bin_data, doc, acc_indices):
     return mn, mx
 
 
+def read_indices(doc, bin_data, prim):
+    """Index array for a primitive (array('H'/'I')), or sequential range if none."""
+    if "indices" not in prim:
+        count = doc["accessors"][prim["attributes"]["POSITION"]]["count"]
+        return array("I", range(count))
+    acc = doc["accessors"][prim["indices"]]
+    bv = doc["bufferViews"][acc["bufferView"]]
+    fmt = {5123: "H", 5125: "I"}.get(acc["componentType"])
+    if fmt is None:
+        raise ValueError(f"unsupported index componentType {acc['componentType']}")
+    elem = 2 if fmt == "H" else 4
+    stride = bv.get("byteStride", elem)
+    base = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    if stride == elem:
+        vals = array(fmt)
+        vals.frombytes(bytes(bin_data[base: base + elem * acc["count"]]))
+        return vals
+    vals = array(fmt, bytes(elem * acc["count"]))
+    for i in range(acc["count"]):
+        vals[i:i + 1] = array(fmt, bytes(bin_data[base + i * stride: base + i * stride + elem]))
+    return vals
+
+
+def write_indices(doc, bin_data, prim, vals):
+    acc = doc["accessors"][prim["indices"]]
+    bv = doc["bufferViews"][acc["bufferView"]]
+    elem = 2 if acc["componentType"] == 5123 else 4
+    stride = bv.get("byteStride", elem)
+    base = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    if stride == elem:
+        bin_data[base: base + len(vals) * elem] = vals.tobytes()
+        return
+    fmt = "H" if elem == 2 else "I"
+    for i, v in enumerate(vals):
+        bin_data[base + i * stride: base + i * stride + elem] = array(fmt, [v]).tobytes()
+
+
+def signed_volume(doc, bin_data):
+    """Signed mesh volume; negative means faces are wound inside-out."""
+    total = 0.0
+    for mesh in doc.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            pidx = prim.get("attributes", {}).get("POSITION")
+            if pidx is None:
+                continue
+            base, stride, count = accessor_positions(doc, bin_data, pidx)
+            pos = read_vec3s(bin_data, base, stride, count)
+            idx = read_indices(doc, bin_data, prim)
+            for t in range(0, len(idx) - 2, 3):
+                a, b, c = idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3
+                ax, ay, az = pos[a], pos[a + 1], pos[a + 2]
+                bx, by, bz = pos[b], pos[b + 1], pos[b + 2]
+                cx, cy, cz = pos[c], pos[c + 1], pos[c + 2]
+                total += (ax * (by * cz - bz * cy)
+                          + ay * (bz * cx - bx * cz)
+                          + az * (bx * cy - by * cx)) / 6.0
+    return total
+
+
+def flip_winding_and_normals(doc, bin_data):
+    """Reverse triangle winding and negate vertex normals (inside-out -> outward)."""
+    for mesh in doc.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            if "indices" in prim:
+                idx = read_indices(doc, bin_data, prim)
+                for t in range(0, len(idx) - 2, 3):
+                    idx[t + 1], idx[t + 2] = idx[t + 2], idx[t + 1]
+                write_indices(doc, bin_data, prim, idx)
+            nidx = prim.get("attributes", {}).get("NORMAL")
+            if nidx is not None and doc["accessors"][nidx].get("componentType") == 5126:
+                base, stride, count = accessor_positions(doc, bin_data, nidx)
+                vals = read_vec3s(bin_data, base, stride, count)
+                neg = array("f", bytes(len(vals) * 4))
+                for i in range(len(vals)):
+                    neg[i] = -vals[i]
+                write_vec3s(bin_data, base, stride, neg)
+
+
 def fix_file(path: Path, target_height: float, force: bool) -> str:
     doc, bin_data = load_glb(path)
     if not doc.get("meshes"):
@@ -137,65 +215,69 @@ def fix_file(path: Path, target_height: float, force: bool) -> str:
         return "SKIP (already skinned - fix orientation before rigging)"
     mn, mx = bbox_of(bin_data, doc, pos_accs)
     size = [mx[a] - mn[a] for a in range(3)]
-    height_old = size[2]
     already_upright = size[1] >= size[0] and size[1] >= size[2] * 0.98 and abs(mn[1]) < 0.02 * max(size[1], 1e-9)
-    if already_upright and not force:
+    volume = signed_volume(doc, bin_data)
+    needs_rotate = force or not already_upright
+    if not needs_rotate and volume >= 0:
         return f"SKIP (already Y-upright, size XYZ={[round(s, 3) for s in size]})"
-    if not force and size[2] < size[0] * 0.98:
-        # Neither Z nor Y dominant: ambiguous, refuse to guess.
+    if needs_rotate and not force and size[2] < size[0] * 0.98 and not already_upright:
         return "ERROR ambiguous axes (neither Z-up nor Y-up dominant)"
 
-    # Transform: rotate (y,z,x), then translate/scale into normalized pose.
-    # New bbox: x' = old y, y' = old z, z' = old x.
-    new_size = [size[1], size[2], size[0]]
-    scale = target_height / new_size[1] if new_size[1] > 0 else 1.0
-    # offset per new axis: center X/Z at 0, ground Y at 0.
-    off = [
-        -( (mn[1] + mx[1]) / 2.0) * scale,
-        -mn[2] * scale,
-        -((mn[0] + mx[0]) / 2.0) * scale,
-    ]
-    # new[min] corresponds to old perm axis min:
-    new_min = [mn[1] * scale + off[0], mn[2] * scale + off[1], mn[0] * scale + off[2]]
-    new_max = [mx[1] * scale + off[0], mx[2] * scale + off[1], mx[0] * scale + off[2]]
+    notes = []
+    if needs_rotate:
+        # Transform: rotate (y,z,x), then translate/scale into normalized pose.
+        # New bbox: x' = old y, y' = old z, z' = old x.
+        new_size = [size[1], size[2], size[0]]
+        scale = target_height / new_size[1] if new_size[1] > 0 else 1.0
+        off = [
+            -((mn[1] + mx[1]) / 2.0) * scale,
+            -mn[2] * scale,
+            -((mn[0] + mx[0]) / 2.0) * scale,
+        ]
+        new_min = [mn[1] * scale + off[0], mn[2] * scale + off[1], mn[0] * scale + off[2]]
+        new_max = [mx[1] * scale + off[0], mx[2] * scale + off[1], mx[0] * scale + off[2]]
 
-    # POSITION accessors
-    for idx in pos_accs:
-        base, stride, count = accessor_positions(doc, bin_data, idx)
-        vals = read_vec3s(bin_data, base, stride, count)
-        out = array("f", bytes(len(vals) * 4))
-        for i in range(0, len(vals), 3):
-            x, y, z = vals[i], vals[i + 1], vals[i + 2]
-            out[i] = y * scale + off[0]
-            out[i + 1] = z * scale + off[1]
-            out[i + 2] = x * scale + off[2]
-        write_vec3s(bin_data, base, stride, out)
-        doc["accessors"][idx]["min"] = [float(v) for v in new_min]
-        doc["accessors"][idx]["max"] = [float(v) for v in new_max]
-
-    # NORMAL accessors: same rotation, no translation/scale (renormalize).
-    for mesh in doc.get("meshes", []):
-        for prim in mesh.get("primitives", []):
-            nidx = prim.get("attributes", {}).get("NORMAL")
-            if nidx is None:
-                continue
-            acc = doc["accessors"][nidx]
-            if acc.get("componentType") != 5126 or acc.get("type") != "VEC3":
-                continue
-            base, stride, count = accessor_positions(doc, bin_data, nidx)
+        for idx in pos_accs:
+            base, stride, count = accessor_positions(doc, bin_data, idx)
             vals = read_vec3s(bin_data, base, stride, count)
             out = array("f", bytes(len(vals) * 4))
             for i in range(0, len(vals), 3):
                 x, y, z = vals[i], vals[i + 1], vals[i + 2]
-                nx, ny, nz = y, z, x
-                length = (nx * nx + ny * ny + nz * nz) ** 0.5 or 1.0
-                out[i], out[i + 1], out[i + 2] = nx / length, ny / length, nz / length
+                out[i] = y * scale + off[0]
+                out[i + 1] = z * scale + off[1]
+                out[i + 2] = x * scale + off[2]
             write_vec3s(bin_data, base, stride, out)
+            doc["accessors"][idx]["min"] = [float(v) for v in new_min]
+            doc["accessors"][idx]["max"] = [float(v) for v in new_max]
+
+        # NORMAL accessors: same rotation, no translation/scale (renormalize).
+        for mesh in doc.get("meshes", []):
+            for prim in mesh.get("primitives", []):
+                nidx = prim.get("attributes", {}).get("NORMAL")
+                if nidx is None:
+                    continue
+                acc = doc["accessors"][nidx]
+                if acc.get("componentType") != 5126 or acc.get("type") != "VEC3":
+                    continue
+                base, stride, count = accessor_positions(doc, bin_data, nidx)
+                vals = read_vec3s(bin_data, base, stride, count)
+                out = array("f", bytes(len(vals) * 4))
+                for i in range(0, len(vals), 3):
+                    x, y, z = vals[i], vals[i + 1], vals[i + 2]
+                    nx, ny, nz = y, z, x
+                    length = (nx * nx + ny * ny + nz * nz) ** 0.5 or 1.0
+                    out[i], out[i + 1], out[i + 2] = nx / length, ny / length, nz / length
+                write_vec3s(bin_data, base, stride, out)
+        notes.append(f"rotated XYZ {[round(s, 3) for s in size]} -> height={target_height}")
+
+    if volume < 0:
+        # Inside-out mesh (TripoSR patch dropped the [2,1,0] mirror swap):
+        # flip winding and negate normals so faces point outward.
+        flip_winding_and_normals(doc, bin_data)
+        notes.append(f"flipped winding+normals (signed volume {volume:.4f} -> outward)")
 
     write_glb(path, doc, bin_data)
-    return (f"FIXED sizeXYZ {[round(s, 3) for s in size]} -> "
-            f"{[round(new_max[a] - new_min[a], 3) for a in range(3)]} (height={target_height})")
-
+    return "FIXED " + "; ".join(notes)
 
 def collect(paths):
     files = []

@@ -343,6 +343,133 @@ def skin_vertices(P, lm, joint_idx, weights, rotations):
     return out
 
 
+def _smoothstep(x):
+    x = min(max(x, 0.0), 1.0)
+    return x * x * (3 - 2 * x)
+
+
+def quat_from_mat(R):
+    """Rotation matrix -> quaternion (x, y, z, w)."""
+    tr = R[0, 0] + R[1, 1] + R[2, 2]
+    if tr > 0:
+        s = (tr + 1.0) ** 0.5 * 2
+        return np.array([(R[2, 1] - R[1, 2]) / s, (R[0, 2] - R[2, 0]) / s,
+                         (R[1, 0] - R[0, 1]) / s, 0.25 * s])
+    i = int(np.argmax(np.diag(R)))
+    if i == 0:
+        s = ((1.0 + R[0, 0] - R[1, 1] - R[2, 2]) ** 0.5) * 2
+        return np.array([0.25 * s, (R[0, 1] + R[1, 0]) / s, (R[0, 2] + R[2, 0]) / s,
+                         (R[2, 1] - R[1, 2]) / s])
+    if i == 1:
+        s = ((1.0 + R[1, 1] - R[0, 0] - R[2, 2]) ** 0.5) * 2
+        return np.array([(R[0, 1] + R[1, 0]) / s, 0.25 * s, (R[1, 2] + R[2, 1]) / s,
+                         (R[0, 2] - R[2, 0]) / s])
+    s = ((1.0 + R[2, 2] - R[0, 0] - R[1, 1]) ** 0.5) * 2
+    return np.array([(R[0, 2] + R[2, 0]) / s, (R[1, 2] + R[2, 1]) / s, 0.25 * s,
+                     (R[1, 0] - R[0, 1]) / s])
+
+
+def clip_rotations(clip, t, lm):
+    """Pose at time t (seconds): ({joint: 3x3 rotation}, hips translation offset)."""
+    H = lm["_H"]
+    R = {}
+    offset = np.zeros(3)
+    if clip == "idle":
+        ph = 2 * np.pi * t / 4.0
+        R["chest"] = rot("X", 1.6 * np.sin(ph * 2))
+        R["spine"] = rot("X", 0.8 * np.sin(ph * 2))
+        R["neck"] = rot("Y", 4.0 * np.sin(ph)) @ rot("X", 2.0 * np.sin(ph * 2 + 0.7))
+        R["head"] = rot("Y", 7.0 * np.sin(ph + 0.4)) @ rot("X", 2.5 * np.sin(ph * 2 + 1.2))
+        R["upper_arm.L"] = rot("Z", 3.5 * np.sin(ph))
+        R["upper_arm.R"] = rot("Z", -3.5 * np.sin(ph))
+        R["forearm.L"] = rot("X", -5.0 + 2.0 * np.sin(ph * 2))
+        R["forearm.R"] = rot("X", -5.0 + 2.0 * np.sin(ph * 2 + 0.9))
+        offset = np.array([0.0, 0.0035 * H * np.sin(ph * 2), 0.0])
+    elif clip == "wave":
+        e = _smoothstep(t / 0.5) * (1.0 - _smoothstep((t - 2.4) / 0.6))
+        w = np.sin(2 * np.pi * 2.0 * t)
+        R["upper_arm.L"] = rot("Z", 70.0 * e)
+        R["forearm.L"] = rot("Z", 16.0 * e * w) @ rot("X", -42.0 * e + 14.0 * e * np.sin(2 * np.pi * 2.0 * t + 1.57))
+        R["hand.L"] = rot("Z", 10.0 * e * np.sin(2 * np.pi * 2.0 * t + 0.8))
+        R["chest"] = rot("Y", -5.0 * e)
+        R["head"] = rot("Y", 10.0 * e) @ rot("X", 3.0 * e)
+        R["upper_arm.R"] = rot("Z", -4.0 * e)
+    elif clip == "walk":
+        ph = 2 * np.pi * t
+        thigh_l = -26.0 * np.sin(ph)
+        thigh_r = -26.0 * np.sin(ph + np.pi)
+        shin_l = 5.0 + 44.0 * max(0.0, np.cos(ph)) ** 1.5
+        shin_r = 5.0 + 44.0 * max(0.0, -np.cos(ph)) ** 1.5
+        R["thigh.L"] = rot("X", thigh_l)
+        R["thigh.R"] = rot("X", thigh_r)
+        R["shin.L"] = rot("X", shin_l)
+        R["shin.R"] = rot("X", shin_r)
+        R["foot.L"] = rot("X", -(thigh_l + shin_l) * 0.45)
+        R["foot.R"] = rot("X", -(thigh_r + shin_r) * 0.45)
+        R["upper_arm.L"] = rot("X", -0.7 * thigh_l)
+        R["upper_arm.R"] = rot("X", -0.7 * thigh_r)
+        R["forearm.L"] = rot("X", -14.0 + 0.2 * thigh_l)
+        R["forearm.R"] = rot("X", -14.0 + 0.2 * thigh_r)
+        R["hips"] = rot("Y", -3.0 * np.sin(ph))
+        R["chest"] = rot("Y", 4.0 * np.sin(ph))
+        R["head"] = rot("Y", -3.0 * np.sin(ph))
+        offset = np.array([0.006 * H * np.sin(ph), -0.012 * H * (0.5 - 0.5 * np.cos(2 * ph)), 0.0])
+    return R, offset
+
+
+CLIPS = [("idle", 4.0), ("wave", 3.0), ("walk", 2.0)]
+
+
+def build_animations(doc, bin_data, lm, node_of, fps=30):
+    """Append glTF animation clips (idle/wave/walk) baked from clip_rotations."""
+    animations = []
+    hips_local = lm["hips"].copy()
+    for clip_name, duration in CLIPS:
+        n_frames = int(duration * fps)
+        times = np.array([i / fps for i in range(n_frames)], dtype="<f4")
+        joints_seen = []
+        quats = {}
+        hip_offsets = []
+        for i in range(n_frames):
+            rots, offset = clip_rotations(clip_name, i / fps, lm)
+            hip_offsets.append(offset)
+            for jname, R in rots.items():
+                if jname not in quats:
+                    quats[jname] = []
+                    joints_seen.append(jname)
+                q = quat_from_mat(R)
+                q = q / (np.linalg.norm(q) or 1.0)
+                if quats[jname] and float(np.dot(quats[jname][-1], q)) < 0:
+                    q = -q
+                quats[jname].append(q)
+        # shared time accessor for this clip
+        t_off = append_data(bin_data, times.tobytes())
+        bv_t = len(doc["bufferViews"]); doc["bufferViews"].append(
+            {"buffer": 0, "byteOffset": t_off, "byteLength": len(times) * 4})
+        acc_t = len(doc["accessors"]); doc["accessors"].append(
+            {"bufferView": bv_t, "componentType": 5126, "count": n_frames, "type": "SCALAR",
+             "min": [float(times.min())], "max": [float(times.max())]})
+        samplers, channels = [], []
+
+        def add_channel(jname, path, arr, acc_type):
+            off = append_data(bin_data, arr.tobytes())
+            bv = len(doc["bufferViews"]); doc["bufferViews"].append(
+                {"buffer": 0, "byteOffset": off, "byteLength": len(arr) * 4})
+            acc = len(doc["accessors"]); doc["accessors"].append(
+                {"bufferView": bv, "componentType": 5126, "count": n_frames, "type": acc_type})
+            samplers.append({"input": acc_t, "output": acc, "interpolation": "LINEAR"})
+            channels.append({"sampler": len(samplers) - 1,
+                             "target": {"node": node_of[jname], "path": path}})
+
+        for jname in joints_seen:
+            arr = np.array(quats[jname], dtype="<f4").reshape(-1)
+            add_channel(jname, "rotation", arr, "VEC4")
+        hip_arr = np.array([hips_local + o for o in hip_offsets], dtype="<f4").reshape(-1)
+        add_channel("hips", "translation", hip_arr, "VEC3")
+        animations.append({"name": clip_name, "samplers": samplers, "channels": channels})
+    return animations
+
+
 def full_weights(P, joint_idx, weights):
     W = np.zeros((len(P), len(JOINT_NAMES)))
     for k in range(joint_idx.shape[1]):
@@ -465,6 +592,10 @@ def write_rigged(doc, bin_data, P, lm, joint_idx, weights, out_path: Path):
     for node in doc["nodes"]:
         if "mesh" in node:
             node["skin"] = skin_idx
+
+    animations = build_animations(doc, bin_data, lm, node_of)
+    if animations:
+        doc["animations"] = animations
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     write_glb(out_path, doc, bin_data)

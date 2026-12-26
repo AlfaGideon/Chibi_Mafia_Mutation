@@ -8,6 +8,7 @@
 - scans PNG references and writes _site/data.json for the gallery
 Run: python3 site/build_site.py
 """
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -16,10 +17,18 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE_SRC = ROOT / "site"
 OUT = ROOT / "_site"
 MODELS_SRC = ROOT / "mafia-mutations-project" / "assets" / "models"
-MODELS3D_SRC = ROOT / "mafia-mutations-project" / "assets" / "models3d" / "raw"
+MODELS3D_RAW = ROOT / "mafia-mutations-project" / "assets" / "models3d" / "raw"
+MODELS3D_RIGGED = ROOT / "mafia-mutations-project" / "assets" / "models3d" / "rigged"
 DOCS_SRC = ROOT / "mafia-mutations-project" / "docs"
 
 VIEW_ORDER = ["front", "back", "left", "right"]
+
+
+def vurl(rel: str, path: Path) -> str:
+    """URL with a content-hash query: changed files get a new URL, so phone
+    browsers can never serve a stale cached GLB/PNG after a redeploy."""
+    digest = hashlib.md5(path.read_bytes()).hexdigest()[:10]
+    return f"{rel}?v={digest}"
 
 
 def copy_tree(src: Path, dst: Path):
@@ -37,14 +46,17 @@ def main():
     if MODELS_SRC.exists():
         copy_tree(MODELS_SRC, OUT / "models")
 
-    # Generated GLB models (flip-card back side, <model-viewer>)
+    # Generated GLB models (flip-card back side, <model-viewer>).
+    # Prefer rigged copies: same geometry/texture + skeleton + idle/wave/walk
+    # animation clips, so the viewer can play a living idle on the card.
+    models3d_src = MODELS3D_RIGGED if list(MODELS3D_RIGGED.glob("*.glb")) else MODELS3D_RAW
     models3d_out = OUT / "models3d"
     models3d_out.mkdir(parents=True, exist_ok=True)
     glb_by_name = {}
-    if MODELS3D_SRC.exists():
-        for f in sorted(MODELS3D_SRC.glob("*.glb")):
+    if models3d_src.exists():
+        for f in sorted(models3d_src.glob("*.glb")):
             shutil.copy2(f, models3d_out / f.name)
-            glb_by_name[f.stem] = f"models3d/{f.name}"
+            glb_by_name[f.stem] = vurl(f"models3d/{f.name}", f)
 
     docs_out = OUT / "docs"
     docs_out.mkdir(exist_ok=True)
@@ -62,7 +74,7 @@ def main():
             for view in VIEW_ORDER:
                 f = slug_dir / f"{view}.png"
                 if f.exists():
-                    views[view] = f"models/characters/{slug_dir.name}/{view}.png"
+                    views[view] = vurl(f"models/characters/{slug_dir.name}/{view}.png", f)
                     char_png_total += 1
             if views:
                 entry = {"slug": slug_dir.name, "views": views}
@@ -74,7 +86,7 @@ def main():
     items_dir = OUT / "models" / "items"
     if items_dir.exists():
         for f in sorted(items_dir.glob("*.png")):
-            entry = {"name": f.stem, "file": f"models/items/{f.name}"}
+            entry = {"name": f.stem, "file": vurl(f"models/items/{f.name}", f)}
             if f.stem in glb_by_name:
                 entry["model"] = glb_by_name[f.stem]
             items.append(entry)
