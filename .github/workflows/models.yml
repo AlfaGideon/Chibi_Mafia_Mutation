@@ -1,0 +1,75 @@
+name: Models pipeline (validate and optimize)
+
+on:
+  push:
+    paths:
+      - "mafia-mutations-project/assets/models3d/raw/**"
+      - "mafia-mutations-project/tools/check_glb.py"
+      - ".github/workflows/models.yml"
+  pull_request:
+    paths:
+      - "mafia-mutations-project/assets/models3d/raw/**"
+      - "mafia-mutations-project/tools/check_glb.py"
+      - ".github/workflows/models.yml"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "validate = triangle check only; optimize = also build meshopt-compressed copies into artifacts"
+        type: choice
+        options: [validate, optimize]
+        default: validate
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Count triangles in raw models
+        run: |
+          python3 mafia-mutations-project/tools/check_glb.py \
+            mafia-mutations-project/assets/models3d/raw 2>&1 | tee /tmp/check.txt
+          { echo '```'; cat /tmp/check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  optimize:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'optimize'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Optimize raw GLB/GLTF with glTF-Transform (meshopt)
+        run: |
+          mkdir -p dist
+          shopt -s nullglob
+          files=(mafia-mutations-project/assets/models3d/raw/*.glb mafia-mutations-project/assets/models3d/raw/*.gltf)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No raw models yet — nothing to optimize. Drop a .glb into assets/models3d/raw/ first."
+            exit 0
+          fi
+          for f in "${files[@]}"; do
+            base="$(basename "$f")"
+            out="dist/${base%.*}.glb"
+            echo "Optimizing $f -> $out"
+            npx -y @gltf-transform/cli optimize "$f" "$out" --compress meshopt
+          done
+      - name: Check optimized budgets (max 120k triangles per model)
+        run: |
+          python3 mafia-mutations-project/tools/check_glb.py --max-triangles 120000 dist 2>&1 | tee /tmp/check-dist.txt
+          { echo '```'; cat /tmp/check-dist.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: optimized-models
+          path: dist
+          if-no-files-found: warn

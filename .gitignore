@@ -1,0 +1,4 @@
+_site/
+**/models3d/dist/
+*.log
+__pycache__/
