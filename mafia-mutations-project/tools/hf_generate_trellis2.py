@@ -85,34 +85,65 @@ def hunyuan_raw_glb(args, token: str) -> str:
             f'Content-Disposition: form-data; name="files"; filename="{p.name}"\r\n'
             f"Content-Type: {mime}\r\n\r\n"
         ).encode() + p.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
-        req = urllib.request.Request(
-            api + "/upload", data=body, method="POST",
-            headers={**headers, "Content-Type": f"multipart/form-data; boundary={boundary}"},
-        )
-        with urllib.request.urlopen(req, timeout=180) as r:
-            paths = json.loads(r.read().decode())
-        return {"path": paths[0], "meta": {"_type": "gradio.FileData"}}
+        last = None
+        for url in (api + "/upload", base + "/upload"):
+            try:
+                req = urllib.request.Request(
+                    url, data=body, method="POST",
+                    headers={**headers, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+                )
+                with urllib.request.urlopen(req, timeout=180) as r:
+                    paths = json.loads(r.read().decode())
+                return {"path": paths[0], "meta": {"_type": "gradio.FileData"}}
+            except Exception as e:  # noqa: BLE001
+                last = e
+                print(f"upload via {url} failed: {type(e).__name__}: {e}")
+        raise last
 
     def mv(p):
         return upload(p) if p else None
 
-    payload = {
-        "data": [
-            "", upload(args.image), mv(args.front), mv(args.back), mv(args.left), mv(args.right),
-            5, 5.0, int(args.seed), int(args.octree), True, 8000, False,
-        ],
-        "session_hash": secrets.token_hex(8),
-    }
-    print("Hunyuan raw: calling /generation_all (60s GPU)...", flush=True)
+    def stage(msg: str) -> None:
+        print(f"::notice title=Hunyuan stage::{msg}")
+
+    stage("finding generation_all fn_index via /config")
+    cfg, last = None, None
+    for url in (api + "/config", base + "/config"):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=120) as r:
+                cfg = json.loads(r.read().decode())
+            break
+        except Exception as e:  # noqa: BLE001
+            last = e
+            print(f"config via {url} failed: {type(e).__name__}: {e}")
+    if cfg is None:
+        raise last
+    deps = cfg.get("dependencies", [])
+    fn_index = next((i for i, d in enumerate(deps) if d.get("api_name") == "generation_all"), None)
+    names = [d.get("api_name") for d in deps]
+    print(f"config deps ({len(deps)}): {names}")
+    stage(f"generation_all fn_index={fn_index}")
+    if fn_index is None:
+        fail(f"api_name 'generation_all' not in config deps: {names}")
+
+    stage("uploading images")
+    data = [
+        "", upload(args.image), mv(args.front), mv(args.back), mv(args.left), mv(args.right),
+        5, 5.0, int(args.seed), int(args.octree), True, 8000, False,
+    ]
+    session = secrets.token_hex(16)
+    stage("queue/join generation_all")
     req = urllib.request.Request(
-        api + "/call/generation_all", data=json.dumps(payload).encode(),
+        api + "/queue/join",
+        data=json.dumps({"data": data, "fn_index": fn_index, "session_hash": session}).encode(),
         headers={**headers, "Content-Type": "application/json"}, method="POST",
     )
     with urllib.request.urlopen(req, timeout=180) as r:
         event_id = json.loads(r.read().decode())["event_id"]
-    print(f"Hunyuan raw: event_id={event_id}; streaming results...")
-    print(f"::notice title=Hunyuan event::{event_id}")
-    req = urllib.request.Request(f"{api}/call/generation_all/{event_id}", headers=headers)
+    print(f"Hunyuan raw: event_id={event_id}; streaming queue/data...")
+    stage(f"queued event {event_id}; waiting for generation (60s GPU)")
+    req = urllib.request.Request(f"{api}/queue/data?session_hash={session}", headers=headers)
     textured, msgs = None, []
     with urllib.request.urlopen(req, timeout=1800) as r:
         for raw_line in r:
@@ -136,6 +167,8 @@ def hunyuan_raw_glb(args, token: str) -> str:
                     stack.extend(x.values())
                 elif isinstance(x, list):
                     stack.extend(x)
+            if textured and isinstance(msg, dict) and msg.get("msg") in ("process_completed", "complete"):
+                break
     print("Last SSE messages:", msgs[-5:])
     if not textured:
         fail(f"textured_mesh GLB not found in stream; last msgs={msgs[-4:]}")
