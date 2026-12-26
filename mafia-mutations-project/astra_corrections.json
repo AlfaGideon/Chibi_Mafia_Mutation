@@ -1,0 +1,302 @@
+{
+  "civilian": {
+    "front": {
+      "dx_frac": 0.005,
+      "dy_frac": 0.005,
+      "scale_x": 1.02,
+      "scale_y": 1.01
+    },
+    "back": {
+      "dx_frac": 0.0,
+      "dy_frac": 0.015,
+      "scale_x": 1.01,
+      "scale_y": 1.04
+    },
+    "left": {
+      "dx_frac": 0.02,
+      "dy_frac": 0.005,
+      "scale_x": 1.02,
+      "scale_y": 1.01
+    },
+    "right": {
+      "dx_frac": 0.01,
+      "dy_frac": 0.01,
+      "scale_x": 1.01,
+      "scale_y": 1.01
+    }
+  },
+  "doctor": {
+    "front": {
+      "dx_frac": 0.002,
+      "dy_frac": 0.006,
+      "scale_x": 1.045,
+      "scale_y": 0.995
+    },
+    "back": {
+      "dx_frac": 0.0,
+      "dy_frac": 0.008,
+      "scale_x": 1.035,
+      "scale_y": 0.99
+    },
+    "left": {
+      "dx_frac": -0.065,
+      "dy_frac": 0.005,
+      "scale_x": 1.065,
+      "scale_y": 0.995
+    },
+    "right": {
+      "dx_frac": 0.065,
+      "dy_frac": 0.005,
+      "scale_x": 1.065,
+      "scale_y": 0.995
+    }
+  },
+  "don": {
+    "front": {
+      "dx_frac": 0.002,
+      "dy_frac": -0.008,
+      "scale_x": 0.96,
+      "scale_y": 0.99
+    },
+    "back": {
+      "dx_frac": 0.0,
+      "dy_frac": -0.006,
+      "scale_x": 0.97,
+      "scale_y": 0.99
+    },
+    "left": {
+      "dx_frac": -0.045,
+      "dy_frac": -0.018,
+      "scale_x": 0.91,
+      "scale_y": 0.98
+    },
+    "right": {
+      "dx_frac": 0.045,
+      "dy_frac": -0.018,
+      "scale_x": 0.91,
+      "scale_y": 0.98
+    }
+  },
+  "mafia": {
+    "front": {
+      "dx_frac": 0.003,
+      "dy_frac": -0.009,
+      "scale_x": 0.96,
+      "scale_y": 1.01
+    },
+    "back": {
+      "dx_frac": 0.002,
+      "dy_frac": -0.012,
+      "scale_x": 0.98,
+      "scale_y": 1.02
+    },
+    "left": {
+      "dx_frac": 0.028,
+      "dy_frac": -0.016,
+      "scale_x": 0.91,
+      "scale_y": 1.01
+    },
+    "right": {
+      "dx_frac": -0.028,
+      "dy_frac": -0.016,
+      "scale_x": 0.91,
+      "scale_y": 1.01
+    }
+  },
+  "mutant": {
+    "front": {
+      "dx_frac": 0.02,
+      "dy_frac": 0.02,
+      "scale_x": 0.98,
+      "scale_y": 1.02
+    },
+    "back": {
+      "dx_frac": 0.0,
+      "dy_frac": 0.01,
+      "scale_x": 1.0,
+      "scale_y": 1.02
+    },
+    "left": {
+      "dx_frac": -0.04,
+      "dy_frac": -0.06,
+      "scale_x": 1.02,
+      "scale_y": 1.03
+    },
+    "right": {
+      "dx_frac": 0.03,
+      "dy_frac": 0.01,
+      "scale_x": 0.98,
+      "scale_y": 1.01
+    }
+  },
+  "night_butterfly": {
+    "front": {
+      "dx_frac": 0.002,
+      "dy_frac": -0.016,
+      "scale_x": 1.045,
+      "scale_y": 1.035
+    },
+    "back": {
+      "dx_frac": 0.0,
+      "dy_frac": -0.012,
+      "scale_x": 1.04,
+      "scale_y": 1.025
+    },
+    "left": {
+      "dx_frac": -0.092,
+      "dy_frac": -0.008,
+      "scale_x": 1.12,
+      "scale_y": 1.025
+    },
+    "right": {
+      "dx_frac": 0.092,
+      "dy_frac": -0.008,
+      "scale_x": 1.12,
+      "scale_y": 1.025
+    }
+  },
+  "night_butterfly_bunny": {
+    "front": {
+      "dx_frac": 0.0,
+      "dy_frac": 0.02,
+      "scale_x": 0.92,
+      "scale_y": 0.96
+    },
+    "back": {
+      "dx_frac": 0.01,
+      "dy_frac": 0.02,
+      "scale_x": 0.96,
+      "scale_y": 0.96
+    },
+    "left": {
+      "dx_frac": 0.03,
+      "dy_frac": 0.03,
+      "scale_x": 0.95,
+      "scale_y": 0.97
+    },
+    "right": {
+      "dx_frac": 0.03,
+      "dy_frac": 0.03,
+      "scale_x": 0.95,
+      "scale_y": 0.97
+    }
+  },
+  "sergeant": {
+    "front": {
+      "dx_frac": 0.005,
+      "dy_frac": 0.048,
+      "scale_x": 0.8,
+      "scale_y": 0.82
+    },
+    "back": {
+      "dx_frac": 0.003,
+      "dy_frac": 0.042,
+      "scale_x": 0.8,
+      "scale_y": 0.83
+    },
+    "left": {
+      "dx_frac": 0.105,
+      "dy_frac": 0.052,
+      "scale_x": 0.8,
+      "scale_y": 0.84
+    },
+    "right": {
+      "dx_frac": -0.105,
+      "dy_frac": 0.052,
+      "scale_x": 0.8,
+      "scale_y": 0.84
+    }
+  },
+  "sheriff": {
+    "front": {
+      "dx_frac": 0.0,
+      "dy_frac": 0.008,
+      "scale_x": 1.04,
+      "scale_y": 1.015
+    },
+    "back": {
+      "dx_frac": -0.005,
+      "dy_frac": 0.012,
+      "scale_x": 1.045,
+      "scale_y": 1.02
+    },
+    "left": {
+      "dx_frac": -0.065,
+      "dy_frac": -0.012,
+      "scale_x": 1.12,
+      "scale_y": 1.02
+    },
+    "right": {
+      "dx_frac": 0.065,
+      "dy_frac": -0.012,
+      "scale_x": 1.12,
+      "scale_y": 1.02
+    }
+  },
+  "terrorist": {
+    "front": {
+      "dx_frac": 0.0,
+      "dy_frac": 0.02,
+      "scale_x": 1.06,
+      "scale_y": 1.0
+    },
+    "back": {
+      "dx_frac": 0.0,
+      "dy_frac": 0.02,
+      "scale_x": 1.07,
+      "scale_y": 1.0
+    },
+    "left": {
+      "dx_frac": -0.01,
+      "dy_frac": 0.0,
+      "scale_x": 1.04,
+      "scale_y": 0.99
+    },
+    "right": {
+      "dx_frac": 0.01,
+      "dy_frac": 0.01,
+      "scale_x": 1.04,
+      "scale_y": 0.99
+    }
+  },
+  "werewolf_beast": {
+    "front": {
+      "dx_frac": 0.002,
+      "dy_frac": 0.008,
+      "scale_x": 1.045,
+      "scale_y": 1.015
+    },
+    "left": {
+      "dx_frac": -0.065,
+      "dy_frac": -0.052,
+      "scale_x": 0.88,
+      "scale_y": 1.035
+    },
+    "right": {
+      "dx_frac": 0.065,
+      "dy_frac": -0.052,
+      "scale_x": 0.88,
+      "scale_y": 1.035
+    }
+  },
+  "werewolf_human": {
+    "front": {
+      "dx_frac": 0.002,
+      "dy_frac": -0.009,
+      "scale_x": 1.035,
+      "scale_y": 0.985
+    },
+    "left": {
+      "dx_frac": -0.086,
+      "dy_frac": -0.008,
+      "scale_x": 0.96,
+      "scale_y": 0.99
+    },
+    "right": {
+      "dx_frac": 0.086,
+      "dy_frac": -0.008,
+      "scale_x": 0.96,
+      "scale_y": 0.99
+    }
+  }
+}
